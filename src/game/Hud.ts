@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { HINT_WRAP_WIDTH, ROUND_DURATION } from './constants';
+import { HINT_WRAP_WIDTH, HUD_ICON_GAP, HUD_ICON_SIZE, ROUND_DURATION } from './constants';
 
 /**
  * HUD: подсказка внизу экрана, уровень, жизни, монеты, таймер до финиша
@@ -7,6 +7,8 @@ import { HINT_WRAP_WIDTH, ROUND_DURATION } from './constants';
  */
 export class Hud {
   private readonly levelText: Phaser.GameObjects.Text;
+  private readonly livesIcon: Phaser.GameObjects.Image;
+  private readonly coinsIcon: Phaser.GameObjects.Image;
   private readonly livesText: Phaser.GameObjects.Text;
   private readonly coinsText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
@@ -36,16 +38,25 @@ export class Hud {
       fontSize: '20px',
       color: '#ffffff',
     });
-    this.livesText = scene.add.text(24, height - 72, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '20px',
-      color: '#f87171',
-    });
-    this.coinsText = scene.add.text(24, height - 44, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '20px',
-      color: '#facc15',
-    });
+    this.livesIcon = scene.add.image(24, height - 62, 'icon-lifes').setOrigin(0, 0.5);
+    this.livesIcon.setScale(HUD_ICON_SIZE / this.livesIcon.height);
+    this.livesText = scene.add
+      .text(24 + HUD_ICON_SIZE + HUD_ICON_GAP, height - 62, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        color: '#f87171',
+      })
+      .setOrigin(0, 0.5);
+
+    this.coinsIcon = scene.add.image(24, height - 34, 'icon-money').setOrigin(0, 0.5);
+    this.coinsIcon.setScale(HUD_ICON_SIZE / this.coinsIcon.height);
+    this.coinsText = scene.add
+      .text(24 + HUD_ICON_SIZE + HUD_ICON_GAP, height - 34, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        color: '#facc15',
+      })
+      .setOrigin(0, 0.5);
     this.timerText = scene.add
       .text(width - 24, height - 44, '', {
         fontFamily: 'system-ui, sans-serif',
@@ -72,11 +83,11 @@ export class Hud {
   }
 
   setLives(lives: number): void {
-    this.livesText.setText(`Жизни: ${lives}`);
+    this.livesText.setText(`${lives}`);
   }
 
   setCoins(coins: number): void {
-    this.coinsText.setText(`Монеты: ${coins}`);
+    this.coinsText.setText(`${coins}`);
   }
 
   /** Ежекадровое обновление таймера и фазы. */

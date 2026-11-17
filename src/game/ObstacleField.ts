@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { HitMask } from './HitMask';
 import {
   BASE_OBSTACLES,
   MAX_OBSTACLES_PER_ROW,
@@ -9,37 +10,20 @@ import {
   OBSTACLE_MAX_X,
   OBSTACLE_MIN_X,
   OBSTACLE_SIZE,
-  OBSTACLE_TEXTURE_SIZE,
   PHASE_2_MULTIPLIER,
-  PLAYER_HIT_BOTTOM,
-  PLAYER_HIT_DOWN,
-  PLAYER_HIT_STRIP_WIDTH,
-  PLAYER_HIT_TOP,
-  PLAYER_SCALE,
   ROUND_DURATION,
   ROWS,
   SCROLL_SPEED,
 } from './constants';
 
-export type ObstacleType = 'cloud' | 'whirlwind';
+export type ObstacleType = 'bad_1' | 'bad_2' | 'bad_3';
 
-const OBSTACLE_TYPES: ObstacleType[] = ['cloud', 'whirlwind'];
+const OBSTACLE_TYPES: ObstacleType[] = ['bad_1', 'bad_2', 'bad_3'];
 
 /** Задание на генерацию одного ряда препятствий. */
 interface RowSpec {
   y: number;
   count: number;
-}
-
-/** Габариты «креста» игрока для проверки столкновений. */
-interface PlayerCross {
-  centerX: number;
-  halfW: number;
-  bandTop: number;
-  bandBottom: number;
-  stripHalfW: number;
-  stripTop: number;
-  stripBottom: number;
 }
 
 /**
@@ -50,11 +34,11 @@ interface PlayerCross {
 export class ObstacleField {
   private readonly scene: Phaser.Scene;
   private readonly group: Phaser.Physics.Arcade.Group;
+  private readonly masks = new Map<string, HitMask>();
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.group = scene.physics.add.group();
-    this.createTextures();
   }
 
   /** Генерирует препятствия уровня: минимум 1 в ряду, остаток распределяется случайно. */
@@ -94,18 +78,82 @@ export class ObstacleField {
   }
 
   /**
-   * Проверяет столкновение игрока с препятствиями по «кресту»: горизонтальная
-   * полоса + центральная вертикаль. Возвращает задетое препятствие или null.
+   * Проверяет столкновение по маскам видимых пикселей. Сначала сравниваются
+   * прямоугольники, затем — только их общая область. Подход не зависит от
+   * формы спрайта: подходит и кристаллу, и дракону, и любому другому врагу.
    */
   hitPlayer(player: Phaser.GameObjects.Image): Phaser.Physics.Arcade.Image | null {
-    const cross = this.buildPlayerCross(player);
+    const playerMask = this.getMask(player.texture.key);
     for (const child of this.group.getChildren()) {
       const obstacle = child as Phaser.Physics.Arcade.Image;
-      if (this.crossesPlayer(obstacle, cross)) {
+      const obstacleMask = this.getMask(obstacle.texture.key);
+      if (this.masksOverlap(player, playerMask, obstacle, obstacleMask)) {
         return obstacle;
       }
     }
     return null;
+  }
+
+  /** Возвращает маску текстуры, строя её при первом обращении. */
+  private getMask(textureKey: string): HitMask {
+    let mask = this.masks.get(textureKey);
+    if (!mask) {
+      mask = new HitMask(this.scene, textureKey);
+      this.masks.set(textureKey, mask);
+    }
+    return mask;
+  }
+
+  /** Пересекаются ли видимые ячейки двух масок в общей области экрана. */
+  private masksOverlap(
+    a: Phaser.GameObjects.Image,
+    aMask: HitMask,
+    b: Phaser.GameObjects.Image,
+    bMask: HitMask,
+  ): boolean {
+    const aLeft = a.x - a.displayWidth / 2;
+    const aTop = a.y - a.displayHeight / 2;
+    const bLeft = b.x - b.displayWidth / 2;
+    const bTop = b.y - b.displayHeight / 2;
+
+    const left = Math.max(aLeft, bLeft);
+    const right = Math.min(aLeft + a.displayWidth, bLeft + b.displayWidth);
+    const top = Math.max(aTop, bTop);
+    const bottom = Math.min(aTop + a.displayHeight, bTop + b.displayHeight);
+    if (left >= right || top >= bottom) {
+      return false;
+    }
+
+    const startColumn = Math.max(
+      0,
+      Math.floor(((left - aLeft) / a.displayWidth) * aMask.columns),
+    );
+    const endColumn = Math.min(
+      aMask.columns,
+      Math.ceil(((right - aLeft) / a.displayWidth) * aMask.columns),
+    );
+    const startRow = Math.max(0, Math.floor(((top - aTop) / a.displayHeight) * aMask.rows));
+    const endRow = Math.min(
+      aMask.rows,
+      Math.ceil(((bottom - aTop) / a.displayHeight) * aMask.rows),
+    );
+
+    for (let row = startRow; row < endRow; row += 1) {
+      for (let column = startColumn; column < endColumn; column += 1) {
+        if (!aMask.isOpaque(column, row)) {
+          continue;
+        }
+
+        const screenX = aLeft + ((column + 0.5) / aMask.columns) * a.displayWidth;
+        const screenY = aTop + ((row + 0.5) / aMask.rows) * a.displayHeight;
+        const bColumn = Math.floor(((screenX - bLeft) / b.displayWidth) * bMask.columns);
+        const bRow = Math.floor(((screenY - bTop) / b.displayHeight) * bMask.rows);
+        if (bMask.isOpaque(bColumn, bRow)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Убирает конкретное препятствие (например, после столкновения). */
@@ -152,7 +200,8 @@ export class ObstacleField {
     for (const x of this.randomRowPositions(count)) {
       const type = OBSTACLE_TYPES[Phaser.Math.Between(0, OBSTACLE_TYPES.length - 1)];
       const obstacle = this.group.create(x, y, type) as Phaser.Physics.Arcade.Image;
-      (obstacle.body as Phaser.Physics.Arcade.Body).setCircle(OBSTACLE_SIZE);
+      // Вписываем кристалл в габарит OBSTACLE_DIAMETER, сохраняя пропорции картинки.
+      obstacle.setScale(OBSTACLE_DIAMETER / Math.max(obstacle.width, obstacle.height));
       obstacle.setVelocityY(speed);
     }
   }
@@ -260,63 +309,4 @@ export class ObstacleField {
     }
   }
 
-  /** Габариты «креста» игрока: горизонтальная полоса + центральная вертикаль. */
-  private buildPlayerCross(player: Phaser.GameObjects.Image): PlayerCross {
-    const top = player.y - player.displayHeight / 2;
-    return {
-      centerX: player.x,
-      halfW: player.displayWidth / 2,
-      bandTop: top + PLAYER_HIT_TOP * PLAYER_SCALE,
-      bandBottom: top + PLAYER_HIT_DOWN * PLAYER_SCALE,
-      stripHalfW: (PLAYER_HIT_STRIP_WIDTH * PLAYER_SCALE) / 2,
-      stripTop: top + PLAYER_HIT_TOP * PLAYER_SCALE,
-      stripBottom: top + PLAYER_HIT_BOTTOM * PLAYER_SCALE,
-    };
-  }
-
-  /** Пересекается ли препятствие с «крестом» игрока. */
-  private crossesPlayer(obstacle: Phaser.Physics.Arcade.Image, cross: PlayerCross): boolean {
-    const oLeft = obstacle.x - OBSTACLE_SIZE;
-    const oRight = obstacle.x + OBSTACLE_SIZE;
-    const oTop = obstacle.y - OBSTACLE_SIZE;
-    const oBottom = obstacle.y + OBSTACLE_SIZE;
-
-    const bandHit =
-      oLeft < cross.centerX + cross.halfW &&
-      oRight > cross.centerX - cross.halfW &&
-      oTop < cross.bandBottom &&
-      oBottom > cross.bandTop;
-
-    const stripHit =
-      oLeft < cross.centerX + cross.stripHalfW &&
-      oRight > cross.centerX - cross.stripHalfW &&
-      oTop < cross.stripBottom &&
-      oBottom > cross.stripTop;
-
-    return bandHit || stripHit;
-  }
-
-  /** Текстуры препятствий: грозовая туча и вихрь. */
-  private createTextures(): void {
-    const size = OBSTACLE_TEXTURE_SIZE;
-    const c = size / 2;
-
-    // Грозовая туча — несколько серых кругов (вписывается в радиус OBSTACLE_SIZE).
-    const cloud = this.scene.add.graphics();
-    cloud.fillStyle(0x64748b, 1);
-    cloud.fillCircle(c, c, OBSTACLE_SIZE * 0.8);
-    cloud.fillCircle(c - OBSTACLE_SIZE * 0.5, c + OBSTACLE_SIZE * 0.2, OBSTACLE_SIZE * 0.5);
-    cloud.fillCircle(c + OBSTACLE_SIZE * 0.5, c + OBSTACLE_SIZE * 0.2, OBSTACLE_SIZE * 0.5);
-    cloud.generateTexture('cloud', size, size);
-    cloud.destroy();
-
-    // Вихрь — концентрические окружности.
-    const whirlwind = this.scene.add.graphics();
-    whirlwind.lineStyle(4, 0x93c5fd, 1);
-    whirlwind.strokeCircle(c, c, OBSTACLE_SIZE * 0.4);
-    whirlwind.strokeCircle(c, c, OBSTACLE_SIZE * 0.7);
-    whirlwind.strokeCircle(c, c, OBSTACLE_SIZE);
-    whirlwind.generateTexture('whirlwind', size, size);
-    whirlwind.destroy();
-  }
 }

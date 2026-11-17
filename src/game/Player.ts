@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PLAYER_RADIUS, PLAYER_SCALE, PLAYER_SPEED, START_X, START_Y } from './constants';
+import { PLAYER_SPEED, PLAYER_TARGET_WIDTH, START_X, START_Y } from './constants';
 
 /**
  * Дракон игрока: движение стрелками с нормализацией диагонали
@@ -13,7 +13,9 @@ export class Player {
 
   constructor(scene: Phaser.Scene, cursors: Phaser.Types.Input.Keyboard.CursorKeys) {
     // Столкновение считается по «кресту»: центральная вертикаль + горизонтальная полоса.
-    this.image = scene.add.image(START_X, START_Y, 'dragon').setScale(PLAYER_SCALE);
+    this.image = scene.add.image(START_X, START_Y, 'dragon');
+    // Масштаб считаем от исходной ширины, чтобы картинка любого размера была одной величины.
+    this.image.setScale(PLAYER_TARGET_WIDTH / this.image.width);
     this.cursors = cursors;
   }
 
@@ -44,9 +46,10 @@ export class Player {
   }
 
   private keepOnScreen(): void {
-    const half = this.image.displayWidth / 2;
+    const halfW = this.image.displayWidth / 2;
+    const halfH = this.image.displayHeight / 2;
     const { width, height } = this.image.scene.scale;
-    this.image.x = Phaser.Math.Clamp(this.image.x, half, width - half);
-    this.image.y = Phaser.Math.Clamp(this.image.y, PLAYER_RADIUS, height - half);
+    this.image.x = Phaser.Math.Clamp(this.image.x, halfW, width - halfW);
+    this.image.y = Phaser.Math.Clamp(this.image.y, halfH, height - halfH);
   }
 }

@@ -1,7 +1,12 @@
 import Phaser from 'phaser';
-import dragonUrl from './pictures/dracon_new.png';
+import dragonUrl from './pictures/dracon2.png';
 import shieldUrl from './pictures/shield.png';
-import backgroundUrl from './pictures/background.png';
+import backgroundUrl from './pictures/fon1.png';
+import bad1Url from './pictures/bad_1.png';
+import bad2Url from './pictures/bad_2.png';
+import bad3Url from './pictures/bad_3.png';
+import iconLifesUrl from './pictures/icons_lifes.png';
+import iconMoneyUrl from './pictures/icons_money.png';
 import { BackgroundLayer } from './BackgroundLayer';
 import { Hud } from './Hud';
 import { ObstacleField } from './ObstacleField';
@@ -14,7 +19,7 @@ import { COINS_PER_LEVEL, FINISH_Y } from './constants';
  * Игра «Драконьи погони».
  *
  * Дракон летит вверх, мир (фон и препятствия) движется навстречу. Игрок
- * стрелками уворачивается от грозовых туч и вихрей. Раунд длится 20 секунд,
+ * стрелками уворачивается от кристаллов. Раунд длится 30 секунд,
  * после чего сверху появляется финиш. За прохождение уровня начисляются
  * золотые монеты викингов. Сообщения об успехе и провале выводятся на щите.
  *
@@ -48,6 +53,11 @@ export class GameScene extends Phaser.Scene {
     this.load.image('dragon', dragonUrl);
     this.load.image('shield', shieldUrl);
     this.load.image('background', backgroundUrl);
+    this.load.image('bad_1', bad1Url);
+    this.load.image('bad_2', bad2Url);
+    this.load.image('bad_3', bad3Url);
+    this.load.image('icon-lifes', iconLifesUrl);
+    this.load.image('icon-money', iconMoneyUrl);
   }
 
   create(): void {
@@ -72,7 +82,7 @@ export class GameScene extends Phaser.Scene {
 
     const seconds = delta / 1000;
     this.player.update(seconds);
-    this.background.update(seconds, this.round.elapsed);
+    this.background.update(seconds);
     this.obstacles.update();
 
     const hit = this.obstacles.hitPlayer(this.player.image);
