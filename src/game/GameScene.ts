@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import dragonUrl from './pictures/dracon2.png';
 import angryDragonUrl from './pictures/angry_dragon.png';
+import iconLevelUrl from './pictures/icons_level.png';
+import iconMenuUrl from './pictures/icons_menu.png';
 import shieldUrl from './pictures/shield.png';
 import backgroundUrl from './pictures/fon1.png';
-import bad1Url from './pictures/bad_1.png';
 import bad2Url from './pictures/bad_2.png';
 import bad3Url from './pictures/bad_3.png';
 import { BackgroundLayer } from './BackgroundLayer';
@@ -58,22 +58,19 @@ export class GameScene extends Phaser.Scene {
   private tutorialActive = false;
   private isWaitingRetry = false;
   private isFrozen = false;
-  private angryDragonRequested = false;
+  /** Ключи текстур, которые уже запрошены в фоне (чтобы не грузить дважды). */
+  private readonly requestedTextures = new Set<string>();
 
   constructor() {
     super('GameScene');
   }
 
   preload(): void {
-    // Проверки нужны при повторном входе после выхода в меню:
-    // уже загруженные текстуры повторно не запрашиваем.
-    if (!this.textures.exists('dragon')) this.load.image('dragon', dragonUrl);
+    // Ассеты, которые не грузит меню. Дракон и bad_1 уже загружены в MenuScene.
+    if (!this.textures.exists('icon-level')) this.load.image('icon-level', iconLevelUrl);
+    if (!this.textures.exists('icon-menu')) this.load.image('icon-menu', iconMenuUrl);
     if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
     if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
-    if (!this.textures.exists('bad_1')) this.load.image('bad_1', bad1Url);
-    if (!this.textures.exists('bad_2')) this.load.image('bad_2', bad2Url);
-    if (!this.textures.exists('bad_3')) this.load.image('bad_3', bad3Url);
-    Hud.preload(this);
   }
 
   create(): void {
@@ -169,14 +166,43 @@ export class GameScene extends Phaser.Scene {
     this.hideOverlays();
 
     this.obstacles.reset();
-    this.obstacles.generateLevel(this.level, this.gamePhase.speed);
     this.player.resetPosition();
     this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
+
+    const missing = this.missingLevelTextures();
+    if (missing.length === 0) {
+      this.beginLevel();
+      return;
+    }
+
+    // bad_2/bad_3 грузятся именно на переходе между уровнями. Ждём загрузку
+    // и только потом генерируем препятствия, чтобы не получить битые текстуры.
+    this.physics.world.pause();
+    missing.forEach(([key, url]) => this.load.image(key, url));
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.beginLevel());
+    this.load.start();
+  }
+
+  /** Генерирует препятствия и запускает уровень после загрузки его ассетов. */
+  private beginLevel(): void {
+    this.obstacles.generateLevel(this.level, this.gamePhase.speed);
 
     this.tutorialActive = false;
     if (this.level === TUTORIAL_LEVEL) {
       this.startTutorial();
+      return;
     }
+    if (!this.isPaused && !this.hud.isMenuOpen) {
+      this.physics.world.resume();
+    }
+  }
+
+  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го. */
+  private missingLevelTextures(): Array<[string, string]> {
+    const required: Array<[string, string]> = [];
+    if (this.level >= 2) required.push(['bad_2', bad2Url]);
+    if (this.level >= 3) required.push(['bad_3', bad3Url]);
+    return required.filter(([key]) => !this.textures.exists(key));
   }
 
   /** Первый уровень начинается с обучения: стрелки движения и правила. */
@@ -257,22 +283,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Фоновая загрузка «злого дракона»: текстура кладётся в общий кеш. */
+  /** Фоновая загрузка «злого дракона» после 5-го уровня. */
   private loadAngryDragon(): void {
-    if (this.angryDragonRequested || this.textures.exists(ANGRY_DRAGON_TEXTURE)) return;
+    this.loadTextureInBackground(ANGRY_DRAGON_TEXTURE, angryDragonUrl);
+  }
 
-    this.angryDragonRequested = true;
+  /** Кладёт текстуру в общий кеш, не блокируя сцену. */
+  private loadTextureInBackground(key: string, url: string): void {
+    if (this.textures.exists(key) || this.requestedTextures.has(key)) return;
+
+    this.requestedTextures.add(key);
     const image = new Image();
     image.onload = () => {
-      if (!this.textures.exists(ANGRY_DRAGON_TEXTURE)) {
-        this.textures.addImage(ANGRY_DRAGON_TEXTURE, image);
+      if (!this.textures.exists(key)) {
+        this.textures.addImage(key, image);
       }
     };
     image.onerror = () => {
-      this.angryDragonRequested = false;
-      console.warn('Не удалось загрузить изображение злого дракона.');
+      this.requestedTextures.delete(key);
+      console.warn(`Не удалось загрузить текстуру «${key}».`);
     };
-    image.src = angryDragonUrl;
+    image.src = url;
   }
 
   /** Возврат в меню с полным сбросом прогресса текущей сессии. */

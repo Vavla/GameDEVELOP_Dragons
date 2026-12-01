@@ -39,6 +39,8 @@ export class ObstacleField {
   private topRowY = 0;
   /** Дополнительные ряды второй фазы создаются один раз за уровень. */
   private phase2Spawned = false;
+  /** Индекс последнего доступного типа препятствия на текущем уровне. */
+  private maxTypeIndex = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -47,6 +49,7 @@ export class ObstacleField {
 
   /** Генерирует препятствия уровня: минимум 1 в ряду, остаток распределяется случайно. */
   generateLevel(level: number, speed: number): void {
+    this.maxTypeIndex = Math.min(level - 1, OBSTACLE_TYPES.length - 1);
     const { width } = this.scene.scale;
     const capacity = ROWS * MAX_OBSTACLES_PER_ROW;
     const requested = BASE_OBSTACLES + (level - 1);
@@ -236,13 +239,27 @@ export class ObstacleField {
   /** Создаёт один ряд препятствий (общий путь для фазы 1 и фазы 2). */
   private spawnRow(y: number, count: number, speed: number): void {
     this.topRowY = Math.min(this.topRowY, y);
+    const types = this.availableTypes();
     for (const x of this.randomRowPositions(count)) {
-      const type = OBSTACLE_TYPES[Phaser.Math.Between(0, OBSTACLE_TYPES.length - 1)];
+      const type =
+        types.length > 0
+          ? types[Phaser.Math.Between(0, types.length - 1)]
+          : 'bad_1';
       const obstacle = this.group.create(x, y, type) as Phaser.Physics.Arcade.Image;
       // Вписываем кристалл в габарит OBSTACLE_DIAMETER, сохраняя пропорции картинки.
       obstacle.setScale(OBSTACLE_DIAMETER / Math.max(obstacle.width, obstacle.height));
       obstacle.setVelocityY(speed);
     }
+  }
+
+  /**
+   * Типы, доступные на текущем уровне и уже загруженные в кеш.
+   * На 1-м уровне — только bad_1, на 2-м — bad_1/bad_2, дальше — все.
+   */
+  private availableTypes(): ObstacleType[] {
+    return OBSTACLE_TYPES.slice(0, this.maxTypeIndex + 1).filter((type) =>
+      this.scene.textures.exists(type),
+    );
   }
 
   /**

@@ -1,8 +1,4 @@
 import Phaser from 'phaser';
-import iconLifesUrl from './pictures/icons_lifes.png';
-import iconMoneyUrl from './pictures/icons_money.png';
-import iconLevelUrl from './pictures/icons_level.png';
-import iconMenuUrl from './pictures/icons_menu.png';
 import {
   HINT_WRAP_WIDTH,
   HUD_ICON_GAP,
@@ -35,14 +31,6 @@ export interface HudCallbacks {
  * Сцена только вызывает методы обновления и передаёт колбэки.
  */
 export class Hud {
-  /** Загружает иконки HUD. Вызывается из preload() сцены. */
-  static preload(scene: Phaser.Scene): void {
-    if (!scene.textures.exists('icon-lifes')) scene.load.image('icon-lifes', iconLifesUrl);
-    if (!scene.textures.exists('icon-money')) scene.load.image('icon-money', iconMoneyUrl);
-    if (!scene.textures.exists('icon-level')) scene.load.image('icon-level', iconLevelUrl);
-    if (!scene.textures.exists('icon-menu')) scene.load.image('icon-menu', iconMenuUrl);
-  }
-
   private readonly scene: Phaser.Scene;
   private readonly callbacks: HudCallbacks;
   private readonly levelIcon: Phaser.GameObjects.Image;
