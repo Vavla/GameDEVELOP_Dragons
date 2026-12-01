@@ -15,14 +15,22 @@ import { Round } from './Round';
 import { Tutorial } from './Tutorial';
 import {
   ANGRY_DRAGON_AFTER_LEVEL,
+  ANGRY_DRAGON_DAMAGE,
+  ANGRY_DRAGON_HINT_MS,
+  ANGRY_DRAGON_TEXTURE_KEY,
   COINS_PER_LEVEL,
+  DIFFICULTY_EXTRA_OBSTACLES,
+  DIFFICULTY_SPEED_MULTIPLIER,
   FINISH_Y,
   HIT_FREEZE_MS,
+  LEVEL_DIFFICULTY_PATTERN,
+  LEVEL_DIFFICULTY_START,
+  SPEED_BOOST_LEVELS,
+  SPEED_BOOST_MULTIPLIER,
+  SPEED_BOOST_PRICE,
   TUTORIAL_LEVEL,
 } from './constants';
-
-/** Ключ текстуры «злого дракона», которая грузится после 5-го уровня. */
-const ANGRY_DRAGON_TEXTURE = 'angry-dragon';
+import type { LevelDifficulty } from './constants';
 
 /**
  * Игра «Драконьи погони».
@@ -58,6 +66,9 @@ export class GameScene extends Phaser.Scene {
   private tutorialActive = false;
   private isWaitingRetry = false;
   private isFrozen = false;
+  private angryDragonHintShown = false;
+  /** Сколько раундов ещё действует купленное ускорение дракона. */
+  private speedBoostLevelsLeft = 0;
   /** Ключи текстур, которые уже запрошены в фоне (чтобы не грузить дважды). */
   private readonly requestedTextures = new Set<string>();
 
@@ -74,6 +85,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.angryDragonHintShown = false;
     this.cameras.main.setBackgroundColor('#1e3a8a');
 
     this.background = new BackgroundLayer(this);
@@ -151,7 +163,7 @@ export class GameScene extends Phaser.Scene {
   private updatePhase(): void {
     if (!this.gamePhase.syncWithCoins(this.round.coins)) return;
 
-    const speed = this.gamePhase.speed;
+    const speed = this.levelSpeed();
     this.obstacles.setSpeed(speed);
     this.obstacles.spawnExtraRows(this.level, speed);
   }
@@ -167,6 +179,7 @@ export class GameScene extends Phaser.Scene {
 
     this.obstacles.reset();
     this.player.resetPosition();
+    this.consumeSpeedBoostRound();
     this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
 
     const missing = this.missingLevelTextures();
@@ -185,7 +198,12 @@ export class GameScene extends Phaser.Scene {
 
   /** Генерирует препятствия и запускает уровень после загрузки его ассетов. */
   private beginLevel(): void {
-    this.obstacles.generateLevel(this.level, this.gamePhase.speed);
+    const difficulty = this.currentDifficulty();
+    this.obstacles.generateLevel(
+      this.level,
+      this.levelSpeed(),
+      DIFFICULTY_EXTRA_OBSTACLES[difficulty],
+    );
 
     this.tutorialActive = false;
     if (this.level === TUTORIAL_LEVEL) {
@@ -197,12 +215,56 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го. */
+  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го, дракон — после 5-го. */
   private missingLevelTextures(): Array<[string, string]> {
     const required: Array<[string, string]> = [];
     if (this.level >= 2) required.push(['bad_2', bad2Url]);
     if (this.level >= 3) required.push(['bad_3', bad3Url]);
+    if (this.level > ANGRY_DRAGON_AFTER_LEVEL) {
+      required.push([ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl]);
+    }
     return required.filter(([key]) => !this.textures.exists(key));
+  }
+
+  /** Сложность уровня: 1–3 обычные, дальше цикл простой/сложный/2 средних. */
+  private currentDifficulty(): LevelDifficulty {
+    if (this.level < LEVEL_DIFFICULTY_START) return 'easy';
+
+    const index = (this.level - LEVEL_DIFFICULTY_START) % LEVEL_DIFFICULTY_PATTERN.length;
+    return LEVEL_DIFFICULTY_PATTERN[index];
+  }
+
+  /** Скорость препятствий с учётом фазы и сложности уровня. */
+  private levelSpeed(): number {
+    return this.gamePhase.speed * DIFFICULTY_SPEED_MULTIPLIER[this.currentDifficulty()];
+  }
+
+  /** Одноразовая подсказка после первого столкновения со злым драконом. */
+  private showAngryDragonHint(): void {
+    const hint = this.add
+      .text(
+        this.scale.width / 2,
+        this.scale.height - 110,
+        `Злой дракон отнимает сразу ${ANGRY_DRAGON_DAMAGE} жизни!`,
+        {
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: '20px',
+          color: '#fca5a5',
+          align: 'center',
+          wordWrap: { width: this.scale.width - 80 },
+        },
+      )
+      .setOrigin(0.5)
+      .setDepth(15)
+      .setShadow(2, 2, '#000000', 0.8, true);
+
+    this.tweens.add({
+      targets: hint,
+      alpha: 0,
+      delay: ANGRY_DRAGON_HINT_MS,
+      duration: 600,
+      onComplete: () => hint.destroy(),
+    });
   }
 
   /** Первый уровень начинается с обучения: стрелки движения и правила. */
@@ -237,9 +299,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onObstacleHit(obstacle: Phaser.Physics.Arcade.Image): void {
+    const isAngryDragon = obstacle.texture.key === ANGRY_DRAGON_TEXTURE_KEY;
+
     this.obstacles.remove(obstacle);
-    const lost = this.round.registerHit();
+    const lost = this.round.registerHit(isAngryDragon ? ANGRY_DRAGON_DAMAGE : 1);
     this.hud.setLives(this.round.lives);
+
+    if (isAngryDragon && !this.angryDragonHintShown) {
+      this.angryDragonHintShown = true;
+      this.showAngryDragonHint();
+    }
 
     this.microPause();
     if (lost) {
@@ -285,7 +354,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Фоновая загрузка «злого дракона» после 5-го уровня. */
   private loadAngryDragon(): void {
-    this.loadTextureInBackground(ANGRY_DRAGON_TEXTURE, angryDragonUrl);
+    this.loadTextureInBackground(ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl);
   }
 
   /** Кладёт текстуру в общий кеш, не блокируя сцену. */
@@ -309,8 +378,42 @@ export class GameScene extends Phaser.Scene {
   /** Возврат в меню с полным сбросом прогресса текущей сессии. */
   private exitToMenu(): void {
     this.level = 1;
+    this.speedBoostLevelsLeft = 0;
+    this.player.setSpeedMultiplier(1);
     this.round.resetCoins();
     this.scene.start('MenuScene');
+  }
+
+  /**
+   * Новый раунд: если ускорение ещё действует, тратим один его раунд
+   * и обновляем множитель скорости дракона.
+   */
+  private consumeSpeedBoostRound(): void {
+    if (this.speedBoostLevelsLeft > 0) {
+      this.speedBoostLevelsLeft -= 1;
+    }
+    this.applySpeedBoost();
+  }
+
+  /** Применяет к дракону множитель скорости, пока ускорение активно. */
+  private applySpeedBoost(): void {
+    this.player.setSpeedMultiplier(
+      this.speedBoostLevelsLeft > 0 ? SPEED_BOOST_MULTIPLIER : 1,
+    );
+  }
+
+  /**
+   * Покупка «Ускорение 1,5x» в магазине «Гнездо».
+   * Возвращает false, если монет не хватает.
+   */
+  private buySpeedBoost(): boolean {
+    if (!this.round.spendCoins(SPEED_BOOST_PRICE)) {
+      return false;
+    }
+    this.speedBoostLevelsLeft = SPEED_BOOST_LEVELS;
+    this.applySpeedBoost();
+    this.hud.setCoins(this.round.coins);
+    return true;
   }
 
   /** Мини-меню открыто: игра замирает, пока игрок выбирает действие. */
@@ -329,7 +432,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Магазин запускается поверх замороженной игровой сцены. */
   private openShop(): void {
-    this.scene.launch('ShopScene', { coins: this.round.coins });
+    this.scene.launch('ShopScene', {
+      coins: this.round.coins,
+      onBuySpeedBoost: () => this.buySpeedBoost(),
+    });
     this.scene.pause();
   }
 

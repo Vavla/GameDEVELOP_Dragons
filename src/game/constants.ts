@@ -1,6 +1,15 @@
 /** Скорость движения дракона (пикселей в секунду). */
 export const PLAYER_SPEED = 310;
 
+/** Цена усиления «Ускорение 1,5x» в магазине «Гнездо». */
+export const SPEED_BOOST_PRICE = 10;
+
+/** Множитель скорости дракона при активном усилении. */
+export const SPEED_BOOST_MULTIPLIER = 1.5;
+
+/** На сколько раундов действует усиление «Ускорение 1,5x». */
+export const SPEED_BOOST_LEVELS = 2;
+
 /** Целевая ширина дракона на экране (пикселей). */
 export const PLAYER_TARGET_WIDTH = 350;
 
@@ -67,6 +76,43 @@ export const MENU_BUTTON_GAP = 35;
 
 /** После прохождения этого уровня грузятся картинки «злого дракона». */
 export const ANGRY_DRAGON_AFTER_LEVEL = 5;
+
+/** Ключ текстуры злого дракона-препятствия. */
+export const ANGRY_DRAGON_TEXTURE_KEY = 'angry-dragon';
+
+/** Сколько жизней отнимает столкновение со злым драконом. */
+export const ANGRY_DRAGON_DAMAGE = 3;
+
+/** Длительность подсказки о злом драконе (мс). */
+export const ANGRY_DRAGON_HINT_MS = 4000;
+
+/** Уровень, с которого включается цикл сложности (после 3-го). */
+export const LEVEL_DIFFICULTY_START = 4;
+
+/** Варианты сложности уровня. */
+export type LevelDifficulty = 'easy' | 'medium' | 'hard';
+
+/** Цикл после 3-го уровня: простой, сложный, два средних, повтор. */
+export const LEVEL_DIFFICULTY_PATTERN: readonly LevelDifficulty[] = [
+  'easy',
+  'hard',
+  'medium',
+  'medium',
+];
+
+/** Добавка препятствий к базовому количеству уровня. */
+export const DIFFICULTY_EXTRA_OBSTACLES: Record<LevelDifficulty, number> = {
+  easy: 0,
+  medium: 2,
+  hard: 4,
+};
+
+/** Множитель скорости препятствий. */
+export const DIFFICULTY_SPEED_MULTIPLIER: Record<LevelDifficulty, number> = {
+  easy: 1,
+  medium: 1.1,
+  hard: 1.25,
+};
 
 /** Доля скорости мира, с которой движется фон (не зависит от фазы). */
 export const BACKGROUND_SCROLL_FACTOR = 0.4;

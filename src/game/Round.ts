@@ -48,6 +48,15 @@ export class Round {
     this.coinCount += count;
   }
 
+  /** Списывает монеты за покупку. Возвращает false, если монет не хватает. */
+  spendCoins(count: number): boolean {
+    if (this.coinCount < count) {
+      return false;
+    }
+    this.coinCount -= count;
+    return true;
+  }
+
   /**
    * Продвигает время раунда и следит за финишем: сначала появляется полоса,
    * затем победа при её пересечении верхом дракона.
@@ -68,9 +77,12 @@ export class Round {
     return this.finishShown ? 'finishShown' : null;
   }
 
-  /** Обрабатывает столкновение с препятствием. Возвращает true при проигрыше. */
-  registerHit(): boolean {
-    this.livesLeft -= 1;
+  /**
+   * Обрабатывает столкновение с препятствием. Возвращает true при проигрыше.
+   * Урон может быть больше одного (например, злой дракон отнимает 3 жизни).
+   */
+  registerHit(damage = 1): boolean {
+    this.livesLeft = Math.max(0, this.livesLeft - damage);
     if (this.livesLeft > 0) {
       return false;
     }
