@@ -11,6 +11,8 @@ export class Player {
 
   private readonly cursors: Phaser.Types.Input.Keyboard.CursorKeys;
   private readonly wasd: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
+  /** Множитель скорости: 1 — обычная, больше — после покупки ускорения. */
+  private speedMultiplier = 1;
 
   constructor(
     scene: Phaser.Scene,
@@ -40,8 +42,9 @@ export class Player {
 
     if (dx !== 0 || dy !== 0) {
       const length = Math.hypot(dx, dy);
-      this.image.x += (dx / length) * PLAYER_SPEED * seconds;
-      this.image.y += (dy / length) * PLAYER_SPEED * seconds;
+      const speed = PLAYER_SPEED * this.speedMultiplier;
+      this.image.x += (dx / length) * speed * seconds;
+      this.image.y += (dy / length) * speed * seconds;
     }
     this.keepOnScreen();
   }
@@ -49,6 +52,11 @@ export class Player {
   /** Возвращает дракона на стартовую позицию (новый уровень). */
   resetPosition(): void {
     this.image.setPosition(START_X, START_Y);
+  }
+
+  /** Задаёт множитель скорости дракона (усиление из магазина). */
+  setSpeedMultiplier(value: number): void {
+    this.speedMultiplier = value;
   }
 
 
