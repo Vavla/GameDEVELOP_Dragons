@@ -92,10 +92,13 @@ export class ObstacleField {
     });
   }
 
-  /** Удаляет препятствия, улетевшие за нижний край экрана. */
-  update(): void {
+  /** Удаляет препятствия, улетевшие за нижний край экрана; вращает чёрные дыры. */
+  update(seconds: number): void {
     this.group.getChildren().forEach((child) => {
       const obstacle = child as Phaser.Physics.Arcade.Image;
+      if (obstacle.texture.key === 'blackhole') {
+        obstacle.rotation += BLACK_HOLE_ROTATION_SPEED * seconds;
+      }
       if (obstacle.y > this.scene.scale.height + OBSTACLE_SIZE) {
         obstacle.destroy();
       }
