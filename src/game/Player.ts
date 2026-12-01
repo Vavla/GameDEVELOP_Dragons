@@ -45,6 +45,7 @@ export class Player {
     this.image.setPosition(START_X, START_Y);
   }
 
+
   private keepOnScreen(): void {
     const halfW = this.image.displayWidth / 2;
     const halfH = this.image.displayHeight / 2;

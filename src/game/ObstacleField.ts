@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { HitMask } from './HitMask';
 import {
   BASE_OBSTACLES,
+  FINISH_QUIET_SECONDS,
   MAX_OBSTACLES_PER_ROW,
   MAX_PLACEMENT_ATTEMPTS,
   MAX_ROW_OCCUPANCY,
@@ -13,7 +14,6 @@ import {
   PHASE_2_MULTIPLIER,
   ROUND_DURATION,
   ROWS,
-  SCROLL_SPEED,
 } from './constants';
 
 export type ObstacleType = 'bad_1' | 'bad_2' | 'bad_3';
@@ -35,6 +35,10 @@ export class ObstacleField {
   private readonly scene: Phaser.Scene;
   private readonly group: Phaser.Physics.Arcade.Group;
   private readonly masks = new Map<string, HitMask>();
+  /** Y самого верхнего (ближайшего к спавну) уже созданного ряда. */
+  private topRowY = 0;
+  /** Дополнительные ряды второй фазы создаются один раз за уровень. */
+  private phase2Spawned = false;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -44,19 +48,40 @@ export class ObstacleField {
   /** Генерирует препятствия уровня: минимум 1 в ряду, остаток распределяется случайно. */
   generateLevel(level: number, speed: number): void {
     const { width } = this.scene.scale;
-    const count = BASE_OBSTACLES + (level - 1);
-    const specs = this.buildRowSpecs(count, width);
+    const capacity = ROWS * MAX_OBSTACLES_PER_ROW;
+    const requested = BASE_OBSTACLES + (level - 1);
+    const count = Math.min(requested, capacity);
+    if (requested > capacity) {
+      console.warn(`generateLevel: уровень ${level} ограничен ${capacity} препятствиями.`);
+    }
+    const specs = this.buildRowSpecs(count, width, speed);
     specs.forEach((spec) => this.spawnRow(spec.y, spec.count, speed));
   }
 
-  /** Дополнительные препятствия второй фазы (итого ×PHASE_2_MULTIPLIER). */
+  /**
+   * Дополнительные препятствия второй фазы (итого ×PHASE_2_MULTIPLIER).
+   * Создаются один раз за уровень и выше уже сгенерированных рядов,
+   * чтобы приходить после них, а не перед ними.
+   */
   spawnExtraRows(level: number, speed: number): void {
-    const extra = Math.round((BASE_OBSTACLES + (level - 1)) * (PHASE_2_MULTIPLIER - 1));
-    const rowSpacing = (SCROLL_SPEED * ROUND_DURATION) / ROWS;
+    if (this.phase2Spawned) return;
+
+    const capacity = ROWS * MAX_OBSTACLES_PER_ROW;
+    const count = Math.min(BASE_OBSTACLES + (level - 1), capacity);
+    const extra = Math.min(
+      Math.round(count * (PHASE_2_MULTIPLIER - 1)),
+      capacity - count,
+    );
+    if (extra <= 0) return;
+
+    this.phase2Spawned = true;
+    const rowSpacing = this.rowSpacing(speed);
+    // Запоминаем верхнюю границу до спавна: spawnRow обновляет topRowY.
+    const startY = this.topRowY;
     for (let i = 0; i < extra; i += MAX_OBSTACLES_PER_ROW) {
-      const count = Math.min(MAX_OBSTACLES_PER_ROW, extra - i);
-      const y = -OBSTACLE_SIZE * 2 - (i / MAX_OBSTACLES_PER_ROW) * rowSpacing;
-      this.spawnRow(y, count, speed);
+      const rowCount = Math.min(MAX_OBSTACLES_PER_ROW, extra - i);
+      const rowIndex = i / MAX_OBSTACLES_PER_ROW;
+      this.spawnRow(startY - rowSpacing * (rowIndex + 1), rowCount, speed);
     }
   }
 
@@ -164,17 +189,27 @@ export class ObstacleField {
   /** Полная очистка перед новым уровнем. */
   reset(): void {
     this.group.clear(true, true);
+    this.topRowY = 0;
+    this.phase2Spawned = false;
   }
 
   /** Ряды уровня: по 1 препятствию в каждом + остаток, распределённый случайно. */
-  private buildRowSpecs(count: number, width: number): RowSpec[] {
-    const rowSpacing = (SCROLL_SPEED * ROUND_DURATION) / ROWS;
+  private buildRowSpecs(count: number, width: number, speed: number): RowSpec[] {
+    const rowSpacing = this.rowSpacing(speed);
     const specs: RowSpec[] = [];
     for (let r = 0; r < ROWS; r++) {
       specs.push({ y: -rowSpacing * (r + 1) - OBSTACLE_SIZE * 2, count: 1 });
     }
     this.distributeRemaining(count - ROWS, specs, width);
     return specs;
+  }
+
+  /**
+   * Расстояние между рядами. Считается от фактической скорости, чтобы поток
+   * препятствий покрывал раунд и заканчивался до появления финиша.
+   */
+  private rowSpacing(speed: number): number {
+    return (speed * (ROUND_DURATION - FINISH_QUIET_SECONDS)) / ROWS;
   }
 
   /** Раскидывает оставшиеся препятствия по рядам в пределах лимитов ширины ряда. */
@@ -188,7 +223,10 @@ export class ObstacleField {
             spec.count < MAX_OBSTACLES_PER_ROW &&
             (spec.count + 1) * OBSTACLE_DIAMETER <= MAX_ROW_OCCUPANCY * width,
         );
-      if (candidates.length === 0) return;
+      if (candidates.length === 0) {
+        console.warn(`distributeRemaining: не размещено ${left} препятствий (лимит ряда).`);
+        return;
+      }
       const chosen = candidates[Phaser.Math.Between(0, candidates.length - 1)];
       chosen.spec.count += 1;
       left -= 1;
@@ -197,6 +235,7 @@ export class ObstacleField {
 
   /** Создаёт один ряд препятствий (общий путь для фазы 1 и фазы 2). */
   private spawnRow(y: number, count: number, speed: number): void {
+    this.topRowY = Math.min(this.topRowY, y);
     for (const x of this.randomRowPositions(count)) {
       const type = OBSTACLE_TYPES[Phaser.Math.Between(0, OBSTACLE_TYPES.length - 1)];
       const obstacle = this.group.create(x, y, type) as Phaser.Physics.Arcade.Image;
