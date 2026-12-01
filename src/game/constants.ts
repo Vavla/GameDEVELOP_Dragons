@@ -1,5 +1,5 @@
 /** Скорость движения дракона (пикселей в секунду). */
-export const PLAYER_SPEED = 280;
+export const PLAYER_SPEED = 310;
 
 /** Масштаб картинки дракона (исходник 88×88). */
 export const PLAYER_SCALE = 0.5;
