@@ -1,19 +1,18 @@
 import Phaser from 'phaser';
-import finedragonUrl from './pictures/finedragon.png';
-import {
-  MENU_SKY_COLOR,
-  MENU_DRAGON_DELAY_MS,
-  MENU_DRAGON_SLIDE_SPEED,
-  MENU_DRAGON_MAX_HEIGHT,
-} from './constants';
+import menuBackgroundUrl from './pictures/menu.png';
+import dragonUrl from './pictures/dracon2.png';
+import bad1Url from './pictures/bad_1.png';
+import iconLifesUrl from './pictures/icons_lifes.png';
+import iconMoneyUrl from './pictures/icons_money.png';
+import { MENU_TITLE_Y, MENU_BUTTON_GAP } from './constants';
 
 /**
  * Стартовый экран игры «Драконьи погони».
  *
- * Синее небо и крупный заголовок в центральной части экрана. Спустя
- * MENU_DRAGON_DELAY_MS сверху выезжает картинка дракона, пока её верхний край
- * не совпадёт с верхней границей экрана. Под заголовком появляются надпись
- * «Полетаем?» и кнопка «Начать», запускающая игровую сцену.
+ * Фоновая картинка menu.png вписывается в экран целиком и не обрезается.
+ * По центру расположены заголовок и три кнопки: «Начать полёт» запускает
+ * игровую сцену, «Заглянуть в Гнездо» открывает магазин, «Выйти» пытается
+ * закрыть вкладку.
  */
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -21,68 +20,55 @@ export class MenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    this.load.image('menu-dragon', finedragonUrl);
+    // Меню + то, что понадобится игровой сцене сразу при старте.
+    if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', menuBackgroundUrl);
+    if (!this.textures.exists('dragon')) this.load.image('dragon', dragonUrl);
+    if (!this.textures.exists('bad_1')) this.load.image('bad_1', bad1Url);
+    if (!this.textures.exists('icon-lifes')) this.load.image('icon-lifes', iconLifesUrl);
+    if (!this.textures.exists('icon-money')) this.load.image('icon-money', iconMoneyUrl);
   }
 
   create(): void {
     const { width, height } = this.scale;
-    this.cameras.main.setBackgroundColor(MENU_SKY_COLOR);
 
-    // Крупный заголовок в центральной части экрана. Лежит поверх дракона.
-    const title = this.add
-      .text(width / 2, height / 2, 'Драконьи погони', {
+    this.addFullBackground(width, height);
+
+    this.add
+      .text(width / 2, MENU_TITLE_Y, 'Драконьи погони', {
         fontFamily: 'Georgia, serif',
         fontSize: '64px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
       .setOrigin(0.5)
-      .setShadow(4, 4, '#0c4a6e', 1, true);
-    title.setDepth(1);
+      .setShadow(4, 4, '#2c3f58', 1, true);
 
-    // Картинка дракона: базовый размер ограничен константой, затем увеличен в 3 раза.
-    const source = this.textures.get('menu-dragon').getSourceImage();
-    const baseScale = Math.min(1, MENU_DRAGON_MAX_HEIGHT / source.height);
-    const scale = baseScale * 2;
-    const displayHeight = source.height * scale;
-
-    const dragon = this.add
-      .image(width / 2, -displayHeight / 2, 'menu-dragon')
-      .setScale(scale)
-      .setVisible(false);
-
-    this.time.delayedCall(MENU_DRAGON_DELAY_MS, () => {
-      dragon.setVisible(true);
-      this.tweens.add({
-        targets: dragon,
-        // Верхний край картинки останавливается на верхней границе экрана.
-        y: displayHeight / 2,
-        duration: (displayHeight / MENU_DRAGON_SLIDE_SPEED) * 1000,
-        onComplete: () => this.showPrompt(width, height / 2),
-      });
+    const firstButtonY = height / 2;
+    this.createMenuButton(width / 2, firstButtonY, 'Начать полёт', () => {
+      this.scene.start('GameScene');
+    });
+    this.createMenuButton(width / 2, firstButtonY + MENU_BUTTON_GAP, 'Заглянуть в Гнездо', () => {
+      this.scene.start('ShopScene', { coins: 0, returnTo: 'MenuScene' });
+    });
+    this.createMenuButton(width / 2, firstButtonY + MENU_BUTTON_GAP * 2, 'Выйти', () => {
+      this.exitGame(width, height);
     });
   }
 
-  private showPrompt(width: number, titleY: number): void {
-    // Надпись и кнопка появляются под заголовком «Драконьи погони».
-    const promptY = titleY + 70;
+  /**
+   * Картинка вписывается в экран целиком («contain»), поэтому видна на любом
+   * экране без обрезки. Поля по краям заливаются сплошным цветом #2c3f58.
+   */
+  private addFullBackground(width: number, height: number): void {
+    this.cameras.main.setBackgroundColor('#2c3f58');
 
-    this.add
-      .text(width / 2, promptY, 'Полетаем?', {
-        fontFamily: 'Georgia, serif',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5)
-      .setShadow(2, 2, '#0c4a6e', 1, true);
-
-    this.createStartButton(width / 2, promptY + 50);
+    const background = this.add.image(width / 2, height / 2, 'menu-bg');
+    background.setScale(Math.min(width / background.width, height / background.height));
   }
 
-  private createStartButton(x: number, y: number): void {
+  private createMenuButton(x: number, y: number, label: string, onClick: () => void): void {
     const button = this.add
-      .text(x, y, 'Начать', {
+      .text(x, y, label, {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '26px',
         color: '#ffffff',
@@ -93,6 +79,25 @@ export class MenuScene extends Phaser.Scene {
 
     button.on('pointerover', () => button.setStyle({ color: '#facc15' }));
     button.on('pointerout', () => button.setStyle({ color: '#ffffff' }));
-    button.on('pointerdown', () => this.scene.start('GameScene'));
+    button.on('pointerdown', onClick);
+  }
+
+  /**
+   * Браузер закрывает вкладку только если она была открыта скриптом.
+   * Если закрыть не удалось, показываем пользователю подсказку.
+   */
+  private exitGame(width: number, height: number): void {
+    window.close();
+
+    this.time.delayedCall(200, () => {
+      this.add
+        .text(width / 2, height - 60, 'Закройте вкладку вручную', {
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: '20px',
+          color: '#ffffff',
+        })
+        .setOrigin(0.5)
+        .setShadow(2, 2, '#0c4a6e', 1, true);
+    });
   }
 }

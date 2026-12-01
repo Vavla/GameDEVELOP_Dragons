@@ -1,17 +1,36 @@
 import Phaser from 'phaser';
-import dragonUrl from './pictures/dracon_new.png';
+import angryDragonUrl from './pictures/angry_dragon.png';
+import iconLevelUrl from './pictures/icons_level.png';
+import iconMenuUrl from './pictures/icons_menu.png';
 import shieldUrl from './pictures/shield.png';
-import backgroundUrl from './pictures/background.png';
+import backgroundUrl from './pictures/fon1.png';
+import bad2Url from './pictures/bad_2.png';
+import bad3Url from './pictures/bad_3.png';
 import { BackgroundLayer } from './BackgroundLayer';
 import { Hud } from './Hud';
 import { ObstacleField } from './ObstacleField';
 import { Phase } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
-import { COINS_PER_LEVEL, FINISH_Y, HIT_FREEZE_MS } from './constants';
+import { Tutorial } from './Tutorial';
+import {
+  ANGRY_DRAGON_AFTER_LEVEL,
+  COINS_PER_LEVEL,
+  FINISH_Y,
+  HIT_FREEZE_MS,
+  TUTORIAL_LEVEL,
+} from './constants';
+
+/** Ключ текстуры «злого дракона», которая грузится после 5-го уровня. */
+const ANGRY_DRAGON_TEXTURE = 'angry-dragon';
 
 /**
  * Игра «Драконьи погони».
+ *
+ * Дракон летит вверх, мир (фон и препятствия) движется навстречу. Игрок
+ * стрелками уворачивается от кристаллов. Раунд длится 30 секунд,
+ * после чего сверху появляется финиш. За прохождение уровня начисляются
+ * золотые монеты викингов. Сообщения об успехе и провале выводятся на щите.
  *
  * Сцена только координирует подсистемы: BackgroundLayer рисует игровое поле,
  * ObstacleField управляет препятствиями, Round хранит состояние раунда,
@@ -36,19 +55,22 @@ export class GameScene extends Phaser.Scene {
   private hitText!: Phaser.GameObjects.Text;
   private level = 1;
   private isPaused = false;
-  /** Микро-пауза после удара: мир на мгновение замирает. */
-  private isFrozen = false;
-  /** Ожидание нажатия Enter после потери последней жизни. */
+  private tutorialActive = false;
   private isWaitingRetry = false;
+  private isFrozen = false;
+  /** Ключи текстур, которые уже запрошены в фоне (чтобы не грузить дважды). */
+  private readonly requestedTextures = new Set<string>();
 
   constructor() {
     super('GameScene');
   }
 
   preload(): void {
-    this.load.image('dragon', dragonUrl);
-    this.load.image('shield', shieldUrl);
-    this.load.image('background', backgroundUrl);
+    // Ассеты, которые не грузит меню. Дракон и bad_1 уже загружены в MenuScene.
+    if (!this.textures.exists('icon-level')) this.load.image('icon-level', iconLevelUrl);
+    if (!this.textures.exists('icon-menu')) this.load.image('icon-menu', iconMenuUrl);
+    if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
+    if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
   }
 
   create(): void {
@@ -61,7 +83,14 @@ export class GameScene extends Phaser.Scene {
     this.registerKeys();
     this.player = new Player(this, this.wasd, this.cursors);
     this.createFinishBand();
-    this.hud = new Hud(this);
+    this.hud = new Hud(this, {
+      onMenuOpen: () => this.handleMenuOpen(),
+      onMenuClose: () => this.handleMenuClose(),
+      onExit: () => this.exitToMenu(),
+      onShop: () => this.openShop(),
+    });
+    this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
+    this.events.on(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
     this.createMessageShield();
     this.createHitText();
     this.createPauseOverlay();
@@ -70,12 +99,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (this.isPaused || this.isFrozen || this.round.isFinished) return;
+    if (
+      this.isPaused ||
+      this.isFrozen ||
+      this.round.isFinished ||
+      this.hud.isMenuOpen ||
+      this.tutorialActive
+    ) {
+      return;
+    }
 
     const seconds = delta / 1000;
     this.player.update(seconds);
-    this.background.update(seconds, this.round.elapsed);
-    this.obstacles.update(seconds);
+    this.background.update(seconds);
+    this.obstacles.update();
 
     const hit = this.obstacles.hitPlayer(this.player.image);
     if (hit) {
@@ -106,7 +143,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private togglePause(): void {
-    if (this.round.isFinished) return;
+    if (this.round.isFinished || this.hud.isMenuOpen || this.tutorialActive) return;
     this.setPaused(!this.isPaused);
   }
 
@@ -125,12 +162,62 @@ export class GameScene extends Phaser.Scene {
     this.finishBand.setVisible(false);
     this.setPaused(false);
     this.isWaitingRetry = false;
+    this.isFrozen = false;
     this.hideOverlays();
 
     this.obstacles.reset();
-    this.obstacles.generateLevel(this.level, this.gamePhase.speed);
     this.player.resetPosition();
     this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
+
+    const missing = this.missingLevelTextures();
+    if (missing.length === 0) {
+      this.beginLevel();
+      return;
+    }
+
+    // bad_2/bad_3 грузятся именно на переходе между уровнями. Ждём загрузку
+    // и только потом генерируем препятствия, чтобы не получить битые текстуры.
+    this.physics.world.pause();
+    missing.forEach(([key, url]) => this.load.image(key, url));
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.beginLevel());
+    this.load.start();
+  }
+
+  /** Генерирует препятствия и запускает уровень после загрузки его ассетов. */
+  private beginLevel(): void {
+    this.obstacles.generateLevel(this.level, this.gamePhase.speed);
+
+    this.tutorialActive = false;
+    if (this.level === TUTORIAL_LEVEL) {
+      this.startTutorial();
+      return;
+    }
+    if (!this.isPaused && !this.hud.isMenuOpen) {
+      this.physics.world.resume();
+    }
+  }
+
+  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го. */
+  private missingLevelTextures(): Array<[string, string]> {
+    const required: Array<[string, string]> = [];
+    if (this.level >= 2) required.push(['bad_2', bad2Url]);
+    if (this.level >= 3) required.push(['bad_3', bad3Url]);
+    return required.filter(([key]) => !this.textures.exists(key));
+  }
+
+  /** Первый уровень начинается с обучения: стрелки движения и правила. */
+  private startTutorial(): void {
+    this.tutorialActive = true;
+    this.physics.world.pause();
+    new Tutorial(this, this.player.image, () => this.finishTutorial());
+  }
+
+  /** Обучение завершено — возвращаем управление и движение мира. */
+  private finishTutorial(): void {
+    this.tutorialActive = false;
+    if (!this.round.isFinished && !this.isPaused && !this.isFrozen && !this.hud.isMenuOpen) {
+      this.physics.world.resume();
+    }
   }
 
   /** Скрывает щит с сообщением и кнопки (перед новым уровнем). */
@@ -169,7 +256,12 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(HIT_FREEZE_MS, () => {
       this.isFrozen = false;
       this.hitText.setVisible(false);
-      if (!this.isPaused && !this.isWaitingRetry && !this.round.isFinished) {
+      if (
+        !this.isPaused &&
+        !this.isWaitingRetry &&
+        !this.round.isFinished &&
+        !this.hud.isMenuOpen
+      ) {
         this.physics.world.resume();
       }
     });
@@ -183,6 +275,67 @@ export class GameScene extends Phaser.Scene {
     this.showMessage('С победой, викинг!\nЛетим дальше');
     this.continueButton.setVisible(true);
     this.exitButton.setVisible(true);
+
+    // После 5-го уровня заранее подгружаем «злого дракона», пока игрок
+    // читает сообщение о победе. Загрузка фоновая и не блокирует сцену.
+    if (this.level >= ANGRY_DRAGON_AFTER_LEVEL) {
+      this.loadAngryDragon();
+    }
+  }
+
+  /** Фоновая загрузка «злого дракона» после 5-го уровня. */
+  private loadAngryDragon(): void {
+    this.loadTextureInBackground(ANGRY_DRAGON_TEXTURE, angryDragonUrl);
+  }
+
+  /** Кладёт текстуру в общий кеш, не блокируя сцену. */
+  private loadTextureInBackground(key: string, url: string): void {
+    if (this.textures.exists(key) || this.requestedTextures.has(key)) return;
+
+    this.requestedTextures.add(key);
+    const image = new Image();
+    image.onload = () => {
+      if (!this.textures.exists(key)) {
+        this.textures.addImage(key, image);
+      }
+    };
+    image.onerror = () => {
+      this.requestedTextures.delete(key);
+      console.warn(`Не удалось загрузить текстуру «${key}».`);
+    };
+    image.src = url;
+  }
+
+  /** Возврат в меню с полным сбросом прогресса текущей сессии. */
+  private exitToMenu(): void {
+    this.level = 1;
+    this.round.resetCoins();
+    this.scene.start('MenuScene');
+  }
+
+  /** Мини-меню открыто: игра замирает, пока игрок выбирает действие. */
+  private handleMenuOpen(): void {
+    if (!this.round.isFinished) {
+      this.physics.world.pause();
+    }
+  }
+
+  /** Мини-меню закрыто: возвращаем движение, если раунд ещё идёт. */
+  private handleMenuClose(): void {
+    if (!this.round.isFinished && !this.isPaused && !this.isFrozen && !this.tutorialActive) {
+      this.physics.world.resume();
+    }
+  }
+
+  /** Магазин запускается поверх замороженной игровой сцены. */
+  private openShop(): void {
+    this.scene.launch('ShopScene', { coins: this.round.coins });
+    this.scene.pause();
+  }
+
+  /** После возврата из магазина закрываем мини-меню и продолжаем полёт. */
+  private onSceneResume(): void {
+    this.hud.closeMenu();
   }
 
   // --- Создание объектов -------------------------------------------------
@@ -230,11 +383,9 @@ export class GameScene extends Phaser.Scene {
       this.level += 1;
       this.startLevel();
     });
-    this.exitButton = this.createButton(width / 2, height / 2 + 100, 'Выйти', () => {
-      this.level = 1;
-      this.round.resetCoins();
-      this.scene.start('MenuScene');
-    });
+    this.exitButton = this.createButton(width / 2, height / 2 + 100, 'Выйти', () =>
+      this.exitToMenu(),
+    );
   }
 
   /** Крупная красная надпись «УДАР» на время микро-паузы. */
@@ -296,7 +447,7 @@ export class GameScene extends Phaser.Scene {
       .setVisible(false);
 
     button.on('pointerover', () => button.setStyle({ color: '#facc15' }));
-    button.on('pointerout', () => button.setStyle({ color: '#ffffff' }));
+    button.on('pointerout', () => button.setStyle({ color: '#3d2b1a' }));
     button.on('pointerdown', onClick);
 
     return button;

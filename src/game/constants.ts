@@ -1,32 +1,12 @@
 /** Скорость движения дракона (пикселей в секунду). */
 export const PLAYER_SPEED = 310;
 
-/** Масштаб картинки дракона (исходник 88×88). */
-export const PLAYER_SCALE = 0.5;
-
-/** Радиус коллизии дракона. */
-export const PLAYER_RADIUS = 22;
-
-/** Размер исходной картинки дракона (пикселей). */
-export const DRAGON_IMAGE_SIZE = 88;
-
-/** Итоговая ширина дракона на экране (исходник × масштаб). */
-export const PLAYER_DISPLAY_WIDTH = DRAGON_IMAGE_SIZE * PLAYER_SCALE;
+/** Целевая ширина дракона на экране (пикселей). */
+export const PLAYER_TARGET_WIDTH = 350;
 
 /** Минимальный непрерывный пустой отрезок в ряду препятствий (равен ширине дракона). */
-export const MIN_ROW_FREE_WIDTH = PLAYER_DISPLAY_WIDTH;
+export const MIN_ROW_FREE_WIDTH = PLAYER_TARGET_WIDTH;
 
-/** Верх зоны столкновения дракона — 30px от верха картинки. */
-export const PLAYER_HIT_TOP = 30;
-
-/** Низ горизонтальной полосы креста — 80px от верха картинки. */
-export const PLAYER_HIT_DOWN = 80;
-
-/** Низ центральной вертикали креста — низ центральной трети картинки. */
-export const PLAYER_HIT_BOTTOM = (2 / 3) * DRAGON_IMAGE_SIZE;
-
-/** Ширина центральной вертикали креста — центральная треть картинки. */
-export const PLAYER_HIT_STRIP_WIDTH = DRAGON_IMAGE_SIZE / 3;
 
 /** Стартовое количество жизней. */
 export const START_LIVES = 3;
@@ -38,13 +18,10 @@ export const COINS_PER_LEVEL = 10;
 export const BASE_OBSTACLES = 10;
 
 /** Радиус препятствия. */
-export const OBSTACLE_SIZE = 45;
+export const OBSTACLE_SIZE = 90;
 
 /** Диаметр препятствия (для проверки 2/3 ряда). */
 export const OBSTACLE_DIAMETER = OBSTACLE_SIZE * 2;
-
-/** Размер текстуры препятствия. */
-export const OBSTACLE_TEXTURE_SIZE = OBSTACLE_SIZE * 3;
 
 /** Максимальная доля ширины ряда, которую могут занимать препятствия. */
 export const MAX_ROW_OCCUPANCY = 2 / 3;
@@ -57,6 +34,12 @@ export const SCROLL_SPEED = 250;
 
 /** Длительность раунда в секундах. */
 export const ROUND_DURATION = 30;
+
+/** Сколько секунд до финиша новые ряды препятствий уже не появляются. */
+export const FINISH_QUIET_SECONDS = 3;
+
+/** Длительность микро-паузы после удара (мс). */
+export const HIT_FREEZE_MS = 350;
 
 /** Стартовая позиция дракона по X. */
 export const START_X = 480;
@@ -76,29 +59,20 @@ export const OBSTACLE_MIN_X = 60;
 /** Максимальный X для препятствий. */
 export const OBSTACLE_MAX_X = 900;
 
-/** Цвет неба на стартовом экране. */
-export const MENU_SKY_COLOR = '#4682B4';
+/** Вертикальная позиция заголовка на стартовом экране (пикселей). */
+export const MENU_TITLE_Y = 230;
 
-/** Задержка перед выездом дракона на стартовом экране (мс). */
-export const MENU_DRAGON_DELAY_MS = 2000;
+/** Отступ между кнопками стартового экрана (пикселей). */
+export const MENU_BUTTON_GAP = 35;
 
-/** Скорость выезда дракона (пикселей в секунду). */
-export const MENU_DRAGON_SLIDE_SPEED = 300;
-
-/** Базовый размер картинки дракона на стартовом экране (итоговый — ×3). */
-export const MENU_DRAGON_MAX_HEIGHT = 200;
+/** После прохождения этого уровня грузятся картинки «злого дракона». */
+export const ANGRY_DRAGON_AFTER_LEVEL = 5;
 
 /** Доля скорости мира, с которой движется фон (не зависит от фазы). */
 export const BACKGROUND_SCROLL_FACTOR = 0.4;
 
 /** Количество плиток фона для бесконечной вертикальной прокрутки. */
 export const BACKGROUND_TILES = 2;
-
-/** Амплитуда покачивания фона по горизонтали (пикселей). */
-export const BG_SWAY_AMPLITUDE = 60;
-
-/** Частота покачивания фона (радиан в секунду). */
-export const BG_SWAY_SPEED = 0.6;
 
 /** Насколько затемнять фон (0 — не затемнять, 1 — полностью чёрный). */
 export const BACKGROUND_DIM_ALPHA = 0.35;
@@ -117,12 +91,32 @@ export const CLOUD_MAX_ALPHA = 0.8;
 export const CLOUD_MIN_SCALE = 0.8;
 export const CLOUD_MAX_SCALE = 1.8;
 
-/** Амплитуда и частота покачивания облаков (пиксели в секунду, радиан в секунду). */
-export const CLOUD_SWAY_AMPLITUDE = 12;
-export const CLOUD_SWAY_SPEED = 0.4;
-
-/** Ширина переноса подсказки внизу игрового экрана (чтобы не задевала HUD). */
+/** Ширина переноса подсказки внизу игрового экрана. */
 export const HINT_WRAP_WIDTH = 600;
+
+/** Размер иконок в HUD (пикселей). */
+export const HUD_ICON_SIZE = 45;
+
+/** Отступ между иконкой и числом в HUD (пикселей). */
+export const HUD_ICON_GAP = 8;
+
+/** Отступ строки HUD от правого верхнего края экрана (пикселей). */
+export const HUD_MARGIN = 24;
+
+/** Вертикальная позиция строки HUD в правом верхнем углу (пикселей). */
+export const HUD_TOP_Y = 34;
+
+/** Отступ между группами «уровень», «жизни», «монеты», «меню» (пикселей). */
+export const HUD_ITEM_GAP = 18;
+
+/** Уровень, на котором показывается обучение. */
+export const TUTORIAL_LEVEL = 1;
+
+/** Длительность этапа со стрелками обучения (мс). */
+export const TUTORIAL_ARROW_MS = 3000;
+
+/** Смещение стрелок обучения от края дракона (пикселей). */
+export const TUTORIAL_ARROW_OFFSET = 40;
 
 /** Количество монет, после накопления которых начинается вторая фаза. */
 export const PHASE_2_COINS = 10;
@@ -130,11 +124,9 @@ export const PHASE_2_COINS = 10;
 /** Множитель скорости и количества препятствий во второй фазе. */
 export const PHASE_2_MULTIPLIER = 1.2;
 
-/** Скорость вращения чёрной дыры (радиан в секунду). */
-export const BLACK_HOLE_ROTATION_SPEED = 2.5;
-
-/** Длительность микро-паузы после удара (мс). */
-export const HIT_FREEZE_MS = 500;
-
-/** Максимальное количество препятствий в одном ряду. */
-export const MAX_OBSTACLES_PER_ROW = 3;
+/**
+ * Максимальное количество препятствий в одном ряду.
+ * Больше двух не помещается вместе с проходом шириной с дракона:
+ * 3 × 180 = 540 px, а свободного места остаётся 840 − 540 = 300 < 350.
+ */
+export const MAX_OBSTACLES_PER_ROW = 2;
