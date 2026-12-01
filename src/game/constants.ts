@@ -1,32 +1,12 @@
 /** Скорость движения дракона (пикселей в секунду). */
 export const PLAYER_SPEED = 310;
 
-/** Масштаб картинки дракона (исходник 88×88). */
-export const PLAYER_SCALE = 0.5;
-
-/** Радиус коллизии дракона. */
-export const PLAYER_RADIUS = 22;
-
-/** Размер исходной картинки дракона (пикселей). */
-export const DRAGON_IMAGE_SIZE = 88;
-
-/** Итоговая ширина дракона на экране (исходник × масштаб). */
-export const PLAYER_DISPLAY_WIDTH = DRAGON_IMAGE_SIZE * PLAYER_SCALE;
+/** Целевая ширина дракона на экране (пикселей). */
+export const PLAYER_TARGET_WIDTH = 350;
 
 /** Минимальный непрерывный пустой отрезок в ряду препятствий (равен ширине дракона). */
-export const MIN_ROW_FREE_WIDTH = PLAYER_DISPLAY_WIDTH;
+export const MIN_ROW_FREE_WIDTH = PLAYER_TARGET_WIDTH;
 
-/** Верх зоны столкновения дракона — 30px от верха картинки. */
-export const PLAYER_HIT_TOP = 30;
-
-/** Низ горизонтальной полосы креста — 80px от верха картинки. */
-export const PLAYER_HIT_DOWN = 80;
-
-/** Низ центральной вертикали креста — низ центральной трети картинки. */
-export const PLAYER_HIT_BOTTOM = (2 / 3) * DRAGON_IMAGE_SIZE;
-
-/** Ширина центральной вертикали креста — центральная треть картинки. */
-export const PLAYER_HIT_STRIP_WIDTH = DRAGON_IMAGE_SIZE / 3;
 
 /** Стартовое количество жизней. */
 export const START_LIVES = 3;
@@ -38,13 +18,10 @@ export const COINS_PER_LEVEL = 10;
 export const BASE_OBSTACLES = 10;
 
 /** Радиус препятствия. */
-export const OBSTACLE_SIZE = 45;
+export const OBSTACLE_SIZE = 90;
 
 /** Диаметр препятствия (для проверки 2/3 ряда). */
 export const OBSTACLE_DIAMETER = OBSTACLE_SIZE * 2;
-
-/** Размер текстуры препятствия. */
-export const OBSTACLE_TEXTURE_SIZE = OBSTACLE_SIZE * 3;
 
 /** Максимальная доля ширины ряда, которую могут занимать препятствия. */
 export const MAX_ROW_OCCUPANCY = 2 / 3;
@@ -94,12 +71,6 @@ export const BACKGROUND_SCROLL_FACTOR = 0.4;
 /** Количество плиток фона для бесконечной вертикальной прокрутки. */
 export const BACKGROUND_TILES = 2;
 
-/** Амплитуда покачивания фона по горизонтали (пикселей). */
-export const BG_SWAY_AMPLITUDE = 60;
-
-/** Частота покачивания фона (радиан в секунду). */
-export const BG_SWAY_SPEED = 0.6;
-
 /** Насколько затемнять фон (0 — не затемнять, 1 — полностью чёрный). */
 export const BACKGROUND_DIM_ALPHA = 0.35;
 
@@ -117,14 +88,14 @@ export const CLOUD_MAX_ALPHA = 0.8;
 export const CLOUD_MIN_SCALE = 0.8;
 export const CLOUD_MAX_SCALE = 1.8;
 
-/** Ширина переноса подсказки внизу игрового экрана. */
+/** Ширина переноса подсказки внизу игрового экрана (чтобы не задевала HUD). */
 export const HINT_WRAP_WIDTH = 600;
 
-/** Размер иконок в HUD (пикселей). */
+/** Размер иконок жизней и монет в HUD (пикселей). */
 export const HUD_ICON_SIZE = 45;
 
 /** Отступ между иконкой и числом в HUD (пикселей). */
-export const HUD_ICON_GAP = 8;
+export const HUD_ICON_GAP = 30;
 
 /** Отступ строки HUD от правого верхнего края экрана (пикселей). */
 export const HUD_MARGIN = 24;

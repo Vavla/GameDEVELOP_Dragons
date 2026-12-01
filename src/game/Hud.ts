@@ -1,21 +1,68 @@
 import Phaser from 'phaser';
-import { HINT_WRAP_WIDTH, ROUND_DURATION } from './constants';
+import iconLifesUrl from './pictures/icons_lifes.png';
+import iconMoneyUrl from './pictures/icons_money.png';
+import iconLevelUrl from './pictures/icons_level.png';
+import iconMenuUrl from './pictures/icons_menu.png';
+import {
+  HINT_WRAP_WIDTH,
+  HUD_ICON_GAP,
+  HUD_ICON_SIZE,
+  HUD_ITEM_GAP,
+  HUD_MARGIN,
+  HUD_TOP_Y,
+  ROUND_DURATION,
+} from './constants';
+
+/** Глубина отрисовки HUD: всегда поверх препятствий и фона. */
+const HUD_DEPTH = 5;
+
+/** Размеры и отступ всплывающего мини-меню. */
+const MENU_POPUP_WIDTH = 260;
+const MENU_POPUP_HEIGHT = 150;
+const MENU_POPUP_GAP = 12;
+
+/** Действия, которые HUD сообщает сцене. */
+export interface HudCallbacks {
+  onMenuOpen: () => void;
+  onMenuClose: () => void;
+  onExit: () => void;
+  onShop: () => void;
+}
 
 /**
- * HUD: подсказка внизу экрана, уровень, жизни, монеты, таймер до финиша
- * и индикатор фазы. Сцена только вызывает методы обновления.
+ * HUD: подсказка внизу экрана, строка в правом верхнем углу
+ * (уровень, жизни, монеты, меню), мини-меню и таймер до финиша.
+ * Сцена только вызывает методы обновления и передаёт колбэки.
  */
 export class Hud {
+  /** Загружает иконки HUD. Вызывается из preload() сцены. */
+  static preload(scene: Phaser.Scene): void {
+    if (!scene.textures.exists('icon-lifes')) scene.load.image('icon-lifes', iconLifesUrl);
+    if (!scene.textures.exists('icon-money')) scene.load.image('icon-money', iconMoneyUrl);
+    if (!scene.textures.exists('icon-level')) scene.load.image('icon-level', iconLevelUrl);
+    if (!scene.textures.exists('icon-menu')) scene.load.image('icon-menu', iconMenuUrl);
+  }
+
+  private readonly scene: Phaser.Scene;
+  private readonly callbacks: HudCallbacks;
+  private readonly levelIcon: Phaser.GameObjects.Image;
   private readonly levelText: Phaser.GameObjects.Text;
+  private readonly livesIcon: Phaser.GameObjects.Image;
   private readonly livesText: Phaser.GameObjects.Text;
+  private readonly coinsIcon: Phaser.GameObjects.Image;
   private readonly coinsText: Phaser.GameObjects.Text;
+  private readonly menuIcon: Phaser.GameObjects.Image;
+  private readonly menuPopup: Phaser.GameObjects.Container;
+  private readonly hintText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly phaseText: Phaser.GameObjects.Text;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, callbacks: HudCallbacks) {
+    this.scene = scene;
+    this.callbacks = callbacks;
     const { width, height } = scene.scale;
 
-    scene.add
+    this.hintText = scene.add
       .text(
         width / 2,
         height - 20,
@@ -25,63 +72,234 @@ export class Hud {
           fontSize: '17px',
           color: '#ffffff',
           align: 'center',
-          // Перенос в несколько строк по центру, чтобы не задевать угловой HUD.
           wordWrap: { width: HINT_WRAP_WIDTH, useAdvancedWrap: true },
         },
       )
       .setOrigin(0.5, 1);
 
-    this.levelText = scene.add.text(24, height - 100, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '20px',
-      color: '#ffffff',
-    });
-    this.livesText = scene.add.text(24, height - 72, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '20px',
-      color: '#f87171',
-    });
-    this.coinsText = scene.add.text(24, height - 44, '', {
-      fontFamily: 'system-ui, sans-serif',
-      fontSize: '20px',
-      color: '#facc15',
-    });
+    // Уровень: цифра по центру иконки.
+    this.levelIcon = scene.add.image(0, HUD_TOP_Y, 'icon-level').setOrigin(1, 0.5);
+    this.levelIcon.setScale(HUD_ICON_SIZE / this.levelIcon.height);
+    this.levelText = scene.add
+      .text(0, HUD_TOP_Y, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5);
+
+    this.livesIcon = scene.add.image(0, HUD_TOP_Y, 'icon-lifes').setOrigin(1, 0.5);
+    this.livesIcon.setScale(HUD_ICON_SIZE / this.livesIcon.height);
+    this.livesText = scene.add
+      .text(0, HUD_TOP_Y, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        color: '#f87171',
+      })
+      .setOrigin(1, 0.5);
+
+    this.coinsIcon = scene.add.image(0, HUD_TOP_Y, 'icon-money').setOrigin(1, 0.5);
+    this.coinsIcon.setScale(HUD_ICON_SIZE / this.coinsIcon.height);
+    this.coinsText = scene.add
+      .text(0, HUD_TOP_Y, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        color: '#facc15',
+      })
+      .setOrigin(1, 0.5);
+
+    // Иконка меню открывает мини-меню с выходом и магазином.
+    this.menuIcon = scene.add.image(0, HUD_TOP_Y, 'icon-menu').setOrigin(1, 0.5);
+    this.menuIcon.setScale(HUD_ICON_SIZE / this.menuIcon.height);
+    this.menuIcon.setInteractive({ useHandCursor: true });
+    this.menuIcon.on('pointerover', () => this.menuIcon.setAlpha(0.8));
+    this.menuIcon.on('pointerout', () => this.menuIcon.setAlpha(1));
+    this.menuIcon.on('pointerdown', () => this.toggleMenu());
+
+    this.menuPopup = this.createMenuPopup(scene);
+
     this.timerText = scene.add
-      .text(width - 24, height - 44, '', {
+      .text(width - HUD_MARGIN, height - 44, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '20px',
         color: '#93c5fd',
       })
       .setOrigin(1, 0);
     this.phaseText = scene.add
-      .text(width - 24, height - 72, '', {
+      .text(width - HUD_MARGIN, height - 72, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '20px',
         color: '#93c5fd',
       })
       .setOrigin(1, 0);
+
+    this.applyDepth();
+    this.layout();
+  }
+
+  /** HUD рисуется поверх препятствий, мини-меню — поверх HUD. */
+  private applyDepth(): void {
+    [
+      this.hintText,
+      this.levelIcon,
+      this.levelText,
+      this.livesIcon,
+      this.livesText,
+      this.coinsIcon,
+      this.coinsText,
+      this.menuIcon,
+      this.timerText,
+      this.phaseText,
+    ].forEach((item) => item.setDepth(HUD_DEPTH));
+  }
+
+  /** Открыто ли мини-меню (сцена при этом не обновляет игру). */
+  get isMenuOpen(): boolean {
+    return this.menuPopup.visible;
+  }
+
+  openMenu(): void {
+    if (this.menuPopup.visible) return;
+    this.menuPopup.setVisible(true);
+    this.callbacks.onMenuOpen();
+  }
+
+  closeMenu(): void {
+    if (!this.menuPopup.visible) return;
+    this.menuPopup.setVisible(false);
+    this.callbacks.onMenuClose();
   }
 
   /** Полное обновление после старта уровня. */
   refresh(level: number, lives: number, coins: number, phase: number): void {
-    this.levelText.setText(`Уровень: ${level}`);
-    this.setLives(lives);
-    this.setCoins(coins);
+    this.levelText.setText(`${level}`);
+    this.livesText.setText(`${lives}`);
+    this.coinsText.setText(`${coins}`);
     this.phaseText.setText(`Фаза ${phase}`);
     this.timerText.setText('');
+    this.layout();
   }
 
   setLives(lives: number): void {
-    this.livesText.setText(`Жизни: ${lives}`);
+    this.livesText.setText(`${lives}`);
+    this.layout();
   }
 
   setCoins(coins: number): void {
-    this.coinsText.setText(`Монеты: ${coins}`);
+    this.coinsText.setText(`${coins}`);
+    this.layout();
   }
 
   /** Ежекадровое обновление таймера и фазы. */
   updateTimer(elapsed: number, phase: number): void {
     this.timerText.setText(`До финиша: ${Math.max(0, ROUND_DURATION - Math.floor(elapsed))}`);
     this.phaseText.setText(`Фаза ${phase}`);
+  }
+
+  /**
+   * Раскладывает строку HUD справа налево под текущую ширину чисел,
+   * чтобы значения не наезжали друг на друга при росте количества.
+   */
+  private layout(): void {
+    const right = this.scene.scale.width - HUD_MARGIN;
+    const y = HUD_TOP_Y;
+
+    this.menuIcon.setPosition(right, y);
+    let cursor = right - this.menuIcon.displayWidth - HUD_ITEM_GAP;
+
+    this.coinsText.setPosition(cursor, y);
+    cursor -= this.coinsText.width + HUD_ICON_GAP;
+    this.coinsIcon.setPosition(cursor, y);
+    cursor -= this.coinsIcon.displayWidth + HUD_ITEM_GAP;
+
+    this.livesText.setPosition(cursor, y);
+    cursor -= this.livesText.width + HUD_ICON_GAP;
+    this.livesIcon.setPosition(cursor, y);
+    cursor -= this.livesIcon.displayWidth + HUD_ITEM_GAP;
+
+    this.levelIcon.setPosition(cursor, y);
+    this.levelText.setPosition(cursor - this.levelIcon.displayWidth / 2, y);
+  }
+
+  private toggleMenu(): void {
+    if (this.menuPopup.visible) {
+      this.closeMenu();
+    } else {
+      this.openMenu();
+    }
+  }
+
+  /** Мини-меню: затемнение, панель, «Магазин Гнездо» и «Выход». */
+  private createMenuPopup(scene: Phaser.Scene): Phaser.GameObjects.Container {
+    const { width, height } = scene.scale;
+    const centerX = width - HUD_MARGIN - MENU_POPUP_WIDTH / 2;
+    const centerY = HUD_TOP_Y + HUD_ICON_SIZE / 2 + MENU_POPUP_GAP + MENU_POPUP_HEIGHT / 2;
+
+    const dim = scene.add
+      .rectangle(width / 2, height / 2, width, height, 0x000000, 0.35)
+      .setInteractive();
+    dim.on('pointerdown', () => this.closeMenu());
+
+    const panel = scene.add
+      .rectangle(centerX, centerY, MENU_POPUP_WIDTH, MENU_POPUP_HEIGHT, 0x1e293b, 0.98)
+      .setStrokeStyle(2, 0xfacc15)
+      .setInteractive();
+
+    const title = scene.add
+      .text(centerX, centerY - 48, 'Меню', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '22px',
+        fontStyle: 'bold',
+        color: '#facc15',
+      })
+      .setOrigin(0.5);
+
+    const shopButton = this.createPopupButton(
+      scene,
+      centerX,
+      centerY - 2,
+      'Магазин Гнездо',
+      () => this.callbacks.onShop(),
+    );
+    const exitButton = this.createPopupButton(
+      scene,
+      centerX,
+      centerY + 46,
+      'Выход',
+      () => this.callbacks.onExit(),
+    );
+
+    return scene.add
+      .container(0, 0, [dim, panel, title, shopButton, exitButton])
+      .setDepth(20)
+      .setVisible(false);
+  }
+
+  private createPopupButton(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    label: string,
+    onClick: () => void,
+  ): Phaser.GameObjects.Text {
+    const button = scene.add
+      .text(x, y, label, {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        color: '#ffffff',
+        align: 'center',
+        fixedWidth: MENU_POPUP_WIDTH - 40,
+        padding: { x: 0, y: 6 },
+        backgroundColor: '#334155',
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+
+    button.on('pointerover', () => button.setStyle({ backgroundColor: '#475569' }));
+    button.on('pointerout', () => button.setStyle({ backgroundColor: '#334155' }));
+    button.on('pointerdown', onClick);
+
+    return button;
   }
 }

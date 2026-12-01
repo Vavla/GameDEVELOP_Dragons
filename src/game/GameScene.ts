@@ -1,17 +1,35 @@
 import Phaser from 'phaser';
-import dragonUrl from './pictures/dracon_new.png';
+import dragonUrl from './pictures/dracon2.png';
+import angryDragonUrl from './pictures/abgry_dragon.png';
 import shieldUrl from './pictures/shield.png';
-import backgroundUrl from './pictures/background.png';
+import backgroundUrl from './pictures/fon1.png';
+import bad1Url from './pictures/bad_1.png';
+import bad2Url from './pictures/bad_2.png';
+import bad3Url from './pictures/bad_3.png';
 import { BackgroundLayer } from './BackgroundLayer';
 import { Hud } from './Hud';
 import { ObstacleField } from './ObstacleField';
 import { Phase } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
-import { COINS_PER_LEVEL, FINISH_Y, HIT_FREEZE_MS } from './constants';
+import { Tutorial } from './Tutorial';
+import {
+  ANGRY_DRAGON_AFTER_LEVEL,
+  COINS_PER_LEVEL,
+  FINISH_Y,
+  TUTORIAL_LEVEL,
+} from './constants';
+
+/** Ключ текстуры «злого дракона», которая грузится после 5-го уровня. */
+const ANGRY_DRAGON_TEXTURE = 'angry-dragon';
 
 /**
  * Игра «Драконьи погони».
+ *
+ * Дракон летит вверх, мир (фон и препятствия) движется навстречу. Игрок
+ * стрелками уворачивается от кристаллов. Раунд длится 30 секунд,
+ * после чего сверху появляется финиш. За прохождение уровня начисляются
+ * золотые монеты викингов. Сообщения об успехе и провале выводятся на щите.
  *
  * Сцена только координирует подсистемы: BackgroundLayer рисует игровое поле,
  * ObstacleField управляет препятствиями, Round хранит состояние раунда,
@@ -36,19 +54,23 @@ export class GameScene extends Phaser.Scene {
   private hitText!: Phaser.GameObjects.Text;
   private level = 1;
   private isPaused = false;
-  /** Микро-пауза после удара: мир на мгновение замирает. */
-  private isFrozen = false;
-  /** Ожидание нажатия Enter после потери последней жизни. */
-  private isWaitingRetry = false;
+  private tutorialActive = false;
+  private angryDragonRequested = false;
 
   constructor() {
     super('GameScene');
   }
 
   preload(): void {
-    this.load.image('dragon', dragonUrl);
-    this.load.image('shield', shieldUrl);
-    this.load.image('background', backgroundUrl);
+    // Проверки нужны при повторном входе после выхода в меню:
+    // уже загруженные текстуры повторно не запрашиваем.
+    if (!this.textures.exists('dragon')) this.load.image('dragon', dragonUrl);
+    if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
+    if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
+    if (!this.textures.exists('bad_1')) this.load.image('bad_1', bad1Url);
+    if (!this.textures.exists('bad_2')) this.load.image('bad_2', bad2Url);
+    if (!this.textures.exists('bad_3')) this.load.image('bad_3', bad3Url);
+    Hud.preload(this);
   }
 
   create(): void {
@@ -61,7 +83,14 @@ export class GameScene extends Phaser.Scene {
     this.registerKeys();
     this.player = new Player(this, this.wasd, this.cursors);
     this.createFinishBand();
-    this.hud = new Hud(this);
+    this.hud = new Hud(this, {
+      onMenuOpen: () => this.handleMenuOpen(),
+      onMenuClose: () => this.handleMenuClose(),
+      onExit: () => this.exitToMenu(),
+      onShop: () => this.openShop(),
+    });
+    this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
+    this.events.on(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
     this.createMessageShield();
     this.createHitText();
     this.createPauseOverlay();
@@ -70,12 +99,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (this.isPaused || this.isFrozen || this.round.isFinished) return;
+    if (this.isPaused || this.round.isFinished || this.hud.isMenuOpen || this.tutorialActive) {
+      return;
+    }
 
     const seconds = delta / 1000;
     this.player.update(seconds);
-    this.background.update(seconds, this.round.elapsed);
-    this.obstacles.update(seconds);
+    this.background.update(seconds);
+    this.obstacles.update();
 
     const hit = this.obstacles.hitPlayer(this.player.image);
     if (hit) {
@@ -106,7 +137,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private togglePause(): void {
-    if (this.round.isFinished) return;
+    if (this.round.isFinished || this.hud.isMenuOpen || this.tutorialActive) return;
     this.setPaused(!this.isPaused);
   }
 
@@ -131,6 +162,26 @@ export class GameScene extends Phaser.Scene {
     this.obstacles.generateLevel(this.level, this.gamePhase.speed);
     this.player.resetPosition();
     this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
+
+    this.tutorialActive = false;
+    if (this.level === TUTORIAL_LEVEL) {
+      this.startTutorial();
+    }
+  }
+
+  /** Первый уровень начинается с обучения: стрелки движения и правила. */
+  private startTutorial(): void {
+    this.tutorialActive = true;
+    this.physics.world.pause();
+    new Tutorial(this, this.player.image, () => this.finishTutorial());
+  }
+
+  /** Обучение завершено — возвращаем управление и движение мира. */
+  private finishTutorial(): void {
+    this.tutorialActive = false;
+    if (!this.round.isFinished && !this.isPaused && !this.hud.isMenuOpen) {
+      this.physics.world.resume();
+    }
   }
 
   /** Скрывает щит с сообщением и кнопки (перед новым уровнем). */
@@ -183,6 +234,62 @@ export class GameScene extends Phaser.Scene {
     this.showMessage('С победой, викинг!\nЛетим дальше');
     this.continueButton.setVisible(true);
     this.exitButton.setVisible(true);
+
+    // После 5-го уровня заранее подгружаем «злого дракона», пока игрок
+    // читает сообщение о победе. Загрузка фоновая и не блокирует сцену.
+    if (this.level >= ANGRY_DRAGON_AFTER_LEVEL) {
+      this.loadAngryDragon();
+    }
+  }
+
+  /** Фоновая загрузка «злого дракона»: текстура кладётся в общий кеш. */
+  private loadAngryDragon(): void {
+    if (this.angryDragonRequested || this.textures.exists(ANGRY_DRAGON_TEXTURE)) return;
+
+    this.angryDragonRequested = true;
+    const image = new Image();
+    image.onload = () => {
+      if (!this.textures.exists(ANGRY_DRAGON_TEXTURE)) {
+        this.textures.addImage(ANGRY_DRAGON_TEXTURE, image);
+      }
+    };
+    image.onerror = () => {
+      this.angryDragonRequested = false;
+      console.warn('Не удалось загрузить изображение злого дракона.');
+    };
+    image.src = angryDragonUrl;
+  }
+
+  /** Возврат в меню с полным сбросом прогресса текущей сессии. */
+  private exitToMenu(): void {
+    this.level = 1;
+    this.round.resetCoins();
+    this.scene.start('MenuScene');
+  }
+
+  /** Мини-меню открыто: игра замирает, пока игрок выбирает действие. */
+  private handleMenuOpen(): void {
+    if (!this.round.isFinished) {
+      this.physics.world.pause();
+    }
+  }
+
+  /** Мини-меню закрыто: возвращаем движение, если раунд ещё идёт. */
+  private handleMenuClose(): void {
+    if (!this.round.isFinished && !this.isPaused && !this.tutorialActive) {
+      this.physics.world.resume();
+    }
+  }
+
+  /** Магазин запускается поверх замороженной игровой сцены. */
+  private openShop(): void {
+    this.scene.launch('ShopScene', { coins: this.round.coins });
+    this.scene.pause();
+  }
+
+  /** После возврата из магазина закрываем мини-меню и продолжаем полёт. */
+  private onSceneResume(): void {
+    this.hud.closeMenu();
   }
 
   // --- Создание объектов -------------------------------------------------
@@ -230,11 +337,9 @@ export class GameScene extends Phaser.Scene {
       this.level += 1;
       this.startLevel();
     });
-    this.exitButton = this.createButton(width / 2, height / 2 + 100, 'Выйти', () => {
-      this.level = 1;
-      this.round.resetCoins();
-      this.scene.start('MenuScene');
-    });
+    this.exitButton = this.createButton(width / 2, height / 2 + 100, 'Выйти', () =>
+      this.exitToMenu(),
+    );
   }
 
   /** Крупная красная надпись «УДАР» на время микро-паузы. */
