@@ -88,6 +88,22 @@ export class EnemyField implements FireTarget {
     return false;
   }
 
+  /**
+   * Возвращает врага, попавшего в зону щита (без уничтожения), чтобы сцена
+   * нанесла ему уменьшенный урон. Возвращает null, если такого врага нет.
+   */
+  takeCovered(
+    isCovered: (enemy: Phaser.GameObjects.Image) => boolean,
+  ): Phaser.Physics.Arcade.Image | null {
+    for (const child of this.group.getChildren()) {
+      const enemy = child as Phaser.Physics.Arcade.Image;
+      if (isCovered(enemy)) {
+        return enemy;
+      }
+    }
+    return null;
+  }
+
   /** Полная очистка перед новым уровнем. */
   reset(): void {
     this.group.clear(true, true);

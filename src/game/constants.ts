@@ -179,6 +179,18 @@ export const GAMEPLAY_DEPTH = 1;
 /** Глубина летящего дракона-врага: выше препятствий и игрока, чтобы не перекрывался. */
 export const ENEMY_DEPTH = 3;
 
+/** Ключ текстуры щита игрока (полупрозрачная выпуклая вверх поверхность). */
+export const SHIELD_TEXTURE_KEY = 'player-shield';
+
+/** Высота выпуклости щита (пикселей). */
+export const SHIELD_HEIGHT = 70;
+
+/** Прозрачность щита. */
+export const SHIELD_ALPHA = 0.35;
+
+/** Глубина отрисовки щита: поверх препятствий, игрока и врагов. */
+export const SHIELD_DEPTH = 4;
+
 /** Глубина оверлея сообщений (щит, текст, кнопки) — выше игрового слоя и HUD. */
 export const MESSAGE_DEPTH = 8;
 

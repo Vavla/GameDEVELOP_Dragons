@@ -17,6 +17,7 @@ import { ObstacleField } from './ObstacleField';
 import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
+import { Shield } from './Shield';
 import { Tutorial } from './Tutorial';
 import { getLevelConfig } from './levels';
 import type { LevelConfig } from './levels';
@@ -60,6 +61,7 @@ export class GameScene extends Phaser.Scene {
   private coins!: CoinField;
   private enemies!: EnemyField;
   private fire!: FireField;
+  private shield!: Shield;
   private round!: Round;
   private gamePhase!: Phase;
   private player!: Player;
@@ -116,6 +118,7 @@ export class GameScene extends Phaser.Scene {
     this.coins = new CoinField(this);
     this.enemies = new EnemyField(this);
     this.fire = new FireField(this);
+    this.shield = new Shield(this);
     this.round = new Round();
     this.round.addCoins(progress.coins);
     this.gamePhase = new Phase();
@@ -163,6 +166,17 @@ export class GameScene extends Phaser.Scene {
     // Огонь бьёт и по врагам, и по препятствиям: снаряд исчезает при попадании.
     this.fire.hitTargets([this.enemies, this.obstacles]);
     this.hud.setBreath(this.fire.charges, this.fire.maxCharges);
+
+    // Щит держится перед драконом; включается/выключается клавишей R (registerKeys).
+    this.shield.follow(this.player.image.x, this.player.top);
+    // Щит: коснувшиеся препятствия не наносят урон, враги — вдвое меньше.
+    if (this.shield.isActive) {
+      this.obstacles.clearCovered((obstacle) => this.shield.covers(obstacle));
+      const shieldedEnemy = this.enemies.takeCovered((enemy) => this.shield.covers(enemy));
+      if (shieldedEnemy) {
+        this.onEnemyHit(shieldedEnemy, ENEMY_DRAGON_DAMAGE / 2);
+      }
+    }
 
     const hit = this.obstacles.hitPlayer(this.player.image);
     if (hit) {
@@ -220,6 +234,20 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Включает/выключает щит по клавише R (только во время активной игры). */
+  private toggleShield(): void {
+    if (
+      this.isPaused ||
+      this.isFrozen ||
+      this.round.isFinished ||
+      this.hud.isMenuOpen ||
+      this.tutorialActive
+    ) {
+      return;
+    }
+    this.shield.toggle();
+  }
+
   /** Пишет уровень, монеты и остаток купленного улучшения в localStorage. */
   private persistProgress(): void {
     saveProgress({
@@ -243,6 +271,7 @@ export class GameScene extends Phaser.Scene {
     this.coins.reset();
     this.enemies.reset();
     this.fire.reset();
+    this.shield.reset();
     this.player.resetPosition();
     this.consumeSpeedBoostRound();
     this.gamePhase.beginLevel(this.level, this.round.coins, this.levelConfig.scrollSpeed);
@@ -363,9 +392,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Столкновение с летящим драконом: урон и общая реакция на попадание. */
-  private onEnemyHit(enemy: Phaser.Physics.Arcade.Image): void {
+  private onEnemyHit(enemy: Phaser.Physics.Arcade.Image, damage = ENEMY_DRAGON_DAMAGE): void {
     this.enemies.remove(enemy);
-    const lost = this.round.registerHit(ENEMY_DRAGON_DAMAGE);
+    const lost = this.round.registerHit(damage);
     this.hud.setLives(this.round.lives);
 
     this.microPause();
@@ -605,6 +634,12 @@ export class GameScene extends Phaser.Scene {
       Phaser.Input.Keyboard.Key
     >;
     this.fireKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
+    // Щит включается/выключается клавишей R во время активной игры.
+    // Автоповтор при удержании клавиши игнорируем, чтобы щит не мигал.
+    this.input.keyboard.on('keydown-R', (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      this.toggleShield();
+    });
     this.input.keyboard.on('keydown-ENTER', () => {
       if (!this.round.isFinished) return;
       this.startLevel();

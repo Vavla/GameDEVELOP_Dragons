@@ -140,6 +140,16 @@ export class ObstacleField implements FireTarget {
     obstacle.destroy();
   }
 
+  /** Убирает препятствия, попавшие в зону щита игрока (без урона игроку). */
+  clearCovered(isCovered: (obstacle: Phaser.GameObjects.Image) => boolean): void {
+    for (const child of [...this.group.getChildren()]) {
+      const obstacle = child as Phaser.Physics.Arcade.Image;
+      if (isCovered(obstacle)) {
+        obstacle.destroy();
+      }
+    }
+  }
+
   /**
    * Снаряд огня, коснувшийся видимой части препятствия, разрушает его.
    * Проверка идёт по маскам видимых пикселей — так же, как по врагам.
