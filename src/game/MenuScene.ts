@@ -68,11 +68,14 @@ export class MenuScene extends Phaser.Scene {
 
     buttons.push({
       label: 'Заглянуть в Гнездо',
-      onClick: () =>
+      onClick: () => {
+        const progress = loadProgress();
         this.scene.start('ShopScene', {
-          coins: loadProgress().coins,
+          coins: progress.coins,
+          level: progress.level,
           returnTo: 'MenuScene',
-        }),
+        });
+      },
     });
     buttons.push({ label: 'Выйти', onClick: () => this.exitGame(width, height) });
 

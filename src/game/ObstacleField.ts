@@ -140,14 +140,20 @@ export class ObstacleField implements FireTarget {
     obstacle.destroy();
   }
 
-  /** Убирает препятствия, попавшие в зону щита игрока (без урона игроку). */
-  clearCovered(isCovered: (obstacle: Phaser.GameObjects.Image) => boolean): void {
+  /**
+   * Убирает препятствия, попавшие в зону щита игрока (без урона игроку).
+   * Возвращает число убранных препятствий — столько попаданий принял щит.
+   */
+  clearCovered(isCovered: (obstacle: Phaser.GameObjects.Image) => boolean): number {
+    let removed = 0;
     for (const child of [...this.group.getChildren()]) {
       const obstacle = child as Phaser.Physics.Arcade.Image;
       if (isCovered(obstacle)) {
         obstacle.destroy();
+        removed += 1;
       }
     }
+    return removed;
   }
 
   /**

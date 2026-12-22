@@ -1,27 +1,86 @@
 import Phaser from 'phaser';
-import { SPEED_BOOST_LEVELS, SPEED_BOOST_PRICE } from './constants';
+import {
+  FIRE_PRICE,
+  FIRE_SHOTS,
+  SHIELD_HITS,
+  SHIELD_PRICE,
+  SHOP_UNLOCK_LEVEL,
+  SPEED_BOOST_LEVELS,
+  SPEED_BOOST_PRICE,
+} from './constants';
 
 /** Данные, с которыми открывается магазин. */
 interface ShopData {
   coins?: number;
+  /** Текущий уровень: от него зависит доступность щита и огня. */
+  level?: number;
   returnTo?: string;
-  /** Покупка ускорения в текущем забеге. Возвращает false, если монет не хватает. */
+  /** Покупки в текущем забеге. Возвращают false, если монет не хватает. */
   onBuySpeedBoost?: () => boolean;
+  onBuyShield?: () => boolean;
+  onBuyFire?: () => boolean;
 }
 
+/** Описание товара на витрине. */
+interface ShopItem {
+  title: string;
+  description: string;
+  price: number;
+  /** Уровень, с которого товар доступен (0 — доступен всегда). */
+  unlockLevel: number;
+  /** Колбэк покупки; null — витрина без покупки (магазин открыт из меню). */
+  onBuy: (() => boolean) | null;
+}
+
+/** Карточка слайдера: её контейнер и метод обновления состояния. */
+interface ShopCard {
+  container: Phaser.GameObjects.Container;
+  refresh: (active: boolean) => void;
+}
+
+/** Цвета обычной и заблокированной карточки. */
+const COLOR_TITLE = '#facc15';
+const COLOR_DESC = '#e2e8f0';
+const COLOR_PRICE = '#facc15';
+const COLOR_BUTTON = '#ffffff';
+const COLOR_BUTTON_BG = '#334155';
+const COLOR_BUTTON_BG_HOVER = '#475569';
+const COLOR_LOCKED = '#64748b';
+const COLOR_LOCKED_BG = '#1e293b';
+
+/** Размеры карточки и шаг между ними в горизонтальном слайдере. */
+const CARD_WIDTH = 600;
+const CARD_HEIGHT = 130;
+const CARD_PITCH = 640;
+/** Центр активной карточки на экране. */
+const SLIDER_CENTER_X = 480;
+const SLIDER_CENTER_Y = 330;
+/** Прозрачность неактивной (подглядывающей) карточки. */
+const CARD_INACTIVE_ALPHA = 0.5;
+/** Длительность сдвига слайдера (мс). */
+const SLIDE_DURATION_MS = 220;
+
 /**
- * Магазин «Гнездо»: показывает монеты забега и усиление «Ускорение 1,5x».
- * Из игровой сцены магазин получает колбэк покупки, из меню — только витрину.
+ * Магазин «Гнездо»: горизонтальный слайдер из трёх карточек — ускорение, щит
+ * и огонь. Активная карточка в центре, соседние видны по краям (подсказка, что
+ * дальше есть ещё). Щит и огонь закрыты до SHOP_UNLOCK_LEVEL: показаны серым,
+ * купить нельзя. Из игры магазин получает колбэки покупки, из меню — витрину.
  */
 export class ShopScene extends Phaser.Scene {
   private coins = 0;
+  private level = 1;
   /** Сцена, в которую нужно вернуться. Если не задана — возвращаемся в игру. */
   private returnTo: string | null = null;
-  private onBuySpeedBoost: (() => boolean) | null = null;
+  private items: ShopItem[] = [];
 
   private coinsText!: Phaser.GameObjects.Text;
-  private buyButton!: Phaser.GameObjects.Text;
   private statusText!: Phaser.GameObjects.Text;
+  private slider!: Phaser.GameObjects.Container;
+  private leftArrow!: Phaser.GameObjects.Text;
+  private rightArrow!: Phaser.GameObjects.Text;
+  private cards: ShopCard[] = [];
+  /** Индекс карточки, стоящей сейчас в центре. */
+  private activeIndex = 0;
 
   constructor() {
     super('ShopScene');
@@ -29,32 +88,68 @@ export class ShopScene extends Phaser.Scene {
 
   init(data: ShopData): void {
     this.coins = data.coins ?? 0;
+    this.level = data.level ?? 1;
     this.returnTo = data.returnTo ?? null;
-    this.onBuySpeedBoost = data.onBuySpeedBoost ?? null;
+
+    this.items = [
+      {
+        title: 'Ускорение 1,5x',
+        description: `Скорость дракона выше в 1,5 раза\nна ${SPEED_BOOST_LEVELS} раунда`,
+        price: SPEED_BOOST_PRICE,
+        unlockLevel: 0,
+        onBuy: data.onBuySpeedBoost ?? null,
+      },
+      {
+        title: 'Щит',
+        description: `Щит перед драконом выдержит ${SHIELD_HITS} попаданий\n(клавиша R)`,
+        price: SHIELD_PRICE,
+        unlockLevel: SHOP_UNLOCK_LEVEL,
+        onBuy: data.onBuyShield ?? null,
+      },
+      {
+        title: 'Огонь',
+        description: `${FIRE_SHOTS} снарядов огня по клавише Q`,
+        price: FIRE_PRICE,
+        unlockLevel: SHOP_UNLOCK_LEVEL,
+        onBuy: data.onBuyFire ?? null,
+      },
+    ];
   }
 
   create(): void {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor('#0f172a');
+    this.activeIndex = 0;
 
     this.add
-      .text(width / 2, 70, 'Гнездо', {
+      .text(width / 2, 60, 'Гнездо', {
         fontFamily: 'Georgia, serif',
-        fontSize: '56px',
+        fontSize: '48px',
         fontStyle: 'bold',
         color: '#facc15',
       })
       .setOrigin(0.5);
 
     this.coinsText = this.add
-      .text(width / 2, 130, '', {
+      .text(width / 2, 108, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '24px',
+        fontSize: '22px',
         color: '#ffffff',
       })
       .setOrigin(0.5);
 
-    this.createSpeedBoostCard(width / 2, 320);
+    // Слайдер: карточки стоят в ряд, сдвигом контейнера нужная встаёт в центр.
+    this.slider = this.add.container(0, 0);
+    this.cards = this.items.map((item, index) => {
+      const card = this.createItemCard(index, item);
+      this.slider.add(card.container);
+      return card;
+    });
+
+    this.leftArrow = this.createArrow(40, SLIDER_CENTER_Y, '◀', () => this.slideTo(this.activeIndex - 1));
+    this.rightArrow = this.createArrow(width - 40, SLIDER_CENTER_Y, '▶', () =>
+      this.slideTo(this.activeIndex + 1),
+    );
 
     this.statusText = this.add
       .text(width / 2, 470, '', {
@@ -64,85 +159,171 @@ export class ShopScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.createBackButton(width / 2, height - 60);
-    this.refresh();
+    this.createBackButton(width / 2, height - 52);
+    this.registerKeyNavigation();
+    this.refreshAll();
   }
 
-  /** Карточка товара «Ускорение 1,5x» с описанием, ценой и кнопкой покупки. */
-  private createSpeedBoostCard(x: number, y: number): void {
-    this.add
-      .rectangle(x, y, 600, 240, 0x1e293b, 0.98)
+  /** Карточка товара: заголовок, описание, цена и кнопка покупки. */
+  private createItemCard(index: number, item: ShopItem): ShopCard {
+    const card = this.add
+      .rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, 0x1e293b, 0.98)
       .setStrokeStyle(2, 0xfacc15);
+    // Клик по карточке (в том числе по её подглядывающему краю) ставит её в центр.
+    card.setInteractive({ useHandCursor: true });
+    card.on('pointerdown', () => this.slideTo(index));
 
-    this.add
-      .text(x, y - 70, 'Ускорение 1,5x', {
+    const titleText = this.add
+      .text(0, -44, item.title, {
         fontFamily: 'Georgia, serif',
-        fontSize: '32px',
-        fontStyle: 'bold',
-        color: '#facc15',
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(
-        x,
-        y - 15,
-        `Скорость дракона выше в 1,5 раза\nна ${SPEED_BOOST_LEVELS} раунда`,
-        {
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '20px',
-          color: '#e2e8f0',
-          align: 'center',
-          lineSpacing: 6,
-        },
-      )
-      .setOrigin(0.5);
-
-    this.add
-      .text(x, y + 45, `Цена: ${SPEED_BOOST_PRICE} монет`, {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '22px',
-        color: '#facc15',
-      })
-      .setOrigin(0.5);
-
-    this.buyButton = this.add
-      .text(x, y + 90, 'Купить', {
-        fontFamily: 'system-ui, sans-serif',
         fontSize: '24px',
-        color: '#ffffff',
-        padding: { x: 24, y: 6 },
-        backgroundColor: '#334155',
+        fontStyle: 'bold',
+        color: COLOR_TITLE,
+      })
+      .setOrigin(0.5);
+
+    const descText = this.add
+      .text(0, -12, item.description, {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '15px',
+        color: COLOR_DESC,
+        align: 'center',
+        lineSpacing: 4,
+      })
+      .setOrigin(0.5);
+
+    const priceText = this.add
+      .text(0, 18, `Цена: ${item.price} монет`, {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '16px',
+        color: COLOR_PRICE,
+      })
+      .setOrigin(0.5);
+
+    const button = this.add
+      .text(0, 48, 'Купить', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '18px',
+        color: COLOR_BUTTON,
+        padding: { x: 20, y: 6 },
+        backgroundColor: COLOR_BUTTON_BG,
+      })
+      .setOrigin(0.5);
+
+    const container = this.add.container(SLIDER_CENTER_X + index * CARD_PITCH, SLIDER_CENTER_Y, [
+      card,
+      titleText,
+      descText,
+      priceText,
+      button,
+    ]);
+
+    const refresh = (active: boolean): void => {
+      container.setAlpha(active ? 1 : CARD_INACTIVE_ALPHA);
+      const unlocked = this.isUnlocked(item);
+
+      if (!unlocked) {
+        card.setStrokeStyle(2, 0x475569);
+        titleText.setColor(COLOR_LOCKED);
+        descText.setColor(COLOR_LOCKED);
+        priceText.setColor(COLOR_LOCKED);
+        button.disableInteractive();
+        button.setStyle({ color: COLOR_LOCKED, backgroundColor: COLOR_LOCKED_BG });
+        button.setText(`Закрыто до ${item.unlockLevel} уровня`);
+        return;
+      }
+
+      card.setStrokeStyle(2, active ? 0xfacc15 : 0x475569);
+      titleText.setColor(COLOR_TITLE);
+      descText.setColor(COLOR_DESC);
+      priceText.setColor(COLOR_PRICE);
+
+      if (item.onBuy === null) {
+        button.disableInteractive();
+        button.setStyle({ color: COLOR_LOCKED, backgroundColor: COLOR_LOCKED_BG });
+        button.setText('Доступно в полёте');
+        return;
+      }
+
+      button.setStyle({ color: COLOR_BUTTON, backgroundColor: COLOR_BUTTON_BG });
+      button.setText('Купить');
+      button.setAlpha(this.coins >= item.price ? 1 : 0.5);
+      // Покупать можно только с активной карточки — у соседних кнопка «спит».
+      if (active) {
+        button.setInteractive({ useHandCursor: true });
+      } else {
+        button.disableInteractive();
+      }
+    };
+
+    button.on('pointerover', () => {
+      if (this.canBuy(item)) button.setStyle({ backgroundColor: COLOR_BUTTON_BG_HOVER });
+    });
+    button.on('pointerout', () => button.setStyle({ backgroundColor: COLOR_BUTTON_BG }));
+    button.on('pointerdown', () => this.buy(item));
+
+    return { container, refresh };
+  }
+
+  /** Стрелка навигации по слайдеру. */
+  private createArrow(x: number, y: number, glyph: string, onClick: () => void): Phaser.GameObjects.Text {
+    const arrow = this.add
+      .text(x, y, glyph, {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '44px',
+        color: '#facc15',
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
 
-    this.buyButton.on('pointerover', () => {
-      if (this.canBuy()) this.buyButton.setStyle({ backgroundColor: '#475569' });
-    });
-    this.buyButton.on('pointerout', () => {
-      this.buyButton.setStyle({ backgroundColor: '#334155' });
-    });
-    this.buyButton.on('pointerdown', () => this.buySpeedBoost());
+    arrow.on('pointerover', () => arrow.setScale(1.15));
+    arrow.on('pointerout', () => arrow.setScale(1));
+    arrow.on('pointerdown', onClick);
+    return arrow;
   }
 
-  private canBuy(): boolean {
-    return this.onBuySpeedBoost !== null && this.coins >= SPEED_BOOST_PRICE;
+  private registerKeyNavigation(): void {
+    this.input.keyboard?.on('keydown-LEFT', () => this.slideTo(this.activeIndex - 1));
+    this.input.keyboard?.on('keydown-RIGHT', () => this.slideTo(this.activeIndex + 1));
+  }
+
+  /** Сдвигает слайдер так, чтобы карточка index встала в центр. */
+  private slideTo(index: number): void {
+    const clamped = Phaser.Math.Clamp(index, 0, this.items.length - 1);
+    if (clamped === this.activeIndex) return;
+
+    this.activeIndex = clamped;
+    this.tweens.add({
+      targets: this.slider,
+      x: -clamped * CARD_PITCH,
+      duration: SLIDE_DURATION_MS,
+      ease: 'Cubic.easeOut',
+    });
+    this.refreshAll();
+  }
+
+  /** Доступен ли товар на текущем уровне. */
+  private isUnlocked(item: ShopItem): boolean {
+    return this.level >= item.unlockLevel;
+  }
+
+  private canBuy(item: ShopItem): boolean {
+    return this.isUnlocked(item) && item.onBuy !== null && this.coins >= item.price;
   }
 
   /** Списывает монеты через игровую сцену и обновляет витрину. */
-  private buySpeedBoost(): void {
-    if (!this.canBuy() || !this.onBuySpeedBoost) {
+  private buy(item: ShopItem): void {
+    if (!this.canBuy(item) || !item.onBuy) {
       this.showStatus('Недостаточно монет');
       return;
     }
-    if (!this.onBuySpeedBoost()) {
+    if (!item.onBuy()) {
       this.showStatus('Недостаточно монет');
       return;
     }
-    this.coins -= SPEED_BOOST_PRICE;
-    this.showStatus(`Куплено! Ускорение на ${SPEED_BOOST_LEVELS} раунда`);
-    this.refresh();
+    this.coins -= item.price;
+    this.showStatus(`Куплено: ${item.title}`);
+    this.refreshAll();
   }
 
   private showStatus(message: string): void {
@@ -152,22 +333,19 @@ export class ShopScene extends Phaser.Scene {
     });
   }
 
-  /** Обновляет счётчик монет и доступность кнопки покупки. */
-  private refresh(): void {
+  /** Обновляет счётчик монет, состояние карточек и стрелки. */
+  private refreshAll(): void {
     this.coinsText.setText(`Монет: ${this.coins}`);
-
-    if (this.onBuySpeedBoost === null) {
-      this.buyButton.setText('Доступно в полёте').setAlpha(0.5);
-      return;
-    }
-    this.buyButton.setText('Купить').setAlpha(this.canBuy() ? 1 : 0.5);
+    this.cards.forEach((card, index) => card.refresh(index === this.activeIndex));
+    this.leftArrow.setVisible(this.activeIndex > 0);
+    this.rightArrow.setVisible(this.activeIndex < this.items.length - 1);
   }
 
   private createBackButton(x: number, y: number): void {
     const back = this.add
       .text(x, y, 'Назад', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '26px',
+        fontSize: '24px',
         color: '#ffffff',
         padding: { x: 24, y: 6 },
       })

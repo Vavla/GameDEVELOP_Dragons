@@ -68,6 +68,11 @@ export class Shield {
     this.setActive(false);
   }
 
+  /** Гасит щит, когда его прочность исчерпана. */
+  deactivate(): void {
+    this.setActive(false);
+  }
+
   private setActive(value: boolean): void {
     this.active = value;
     this.image.setVisible(value);

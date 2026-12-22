@@ -10,6 +10,21 @@ export const SPEED_BOOST_MULTIPLIER = 1.5;
 /** На сколько раундов действует усиление «Ускорение 1,5x». */
 export const SPEED_BOOST_LEVELS = 2;
 
+/** Цена щита в магазине «Гнездо». */
+export const SHIELD_PRICE = 30;
+
+/** Сколько попаданий выдерживает купленный щит. */
+export const SHIELD_HITS = 5;
+
+/** Цена огня в магазине «Гнездо». */
+export const FIRE_PRICE = 25;
+
+/** Сколько снарядов огня даёт одна покупка. */
+export const FIRE_SHOTS = 5;
+
+/** Уровень, с которого в магазине доступны щит и огонь. */
+export const SHOP_UNLOCK_LEVEL = 15;
+
 /** Целевая ширина дракона на экране (пикселей). */
 export const PLAYER_TARGET_WIDTH = 350;
 
@@ -97,12 +112,6 @@ export const FIRE_SCALE = 0.3;
 
 /** Скорость снаряда «дыхание дракона» вверх (пикселей в секунду). */
 export const FIRE_SPEED = 700;
-
-/** Максимальное число зарядов дыхания дракона. */
-export const BREATH_MAX_CHARGES = 3;
-
-/** Время восстановления одного заряда дыхания (мс). */
-export const BREATH_RECHARGE_MS = 1200;
 
 /** Уровень, с которого включается цикл сложности (после 3-го). */
 export const LEVEL_DIFFICULTY_START = 4;

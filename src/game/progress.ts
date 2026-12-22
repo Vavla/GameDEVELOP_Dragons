@@ -12,12 +12,18 @@ export interface ProgressState {
   coins: number;
   /** Сколько раундов ещё действует купленное в магазине ускорение. */
   speedBoostLevelsLeft: number;
+  /** Сколько попаданий ещё выдержит купленный щит. */
+  shieldHitsLeft: number;
+  /** Сколько купленных снарядов огня осталось. */
+  fireShotsLeft: number;
 }
 
 const DEFAULT_PROGRESS: ProgressState = {
   level: 1,
   coins: 0,
   speedBoostLevelsLeft: 0,
+  shieldHitsLeft: 0,
+  fireShotsLeft: 0,
 };
 
 /** Приводит значение из хранилища к целому числу не меньше min. */
@@ -44,6 +50,8 @@ export function loadProgress(): ProgressState {
           level: toCount(record.level, 1),
           coins: toCount(record.coins, 0),
           speedBoostLevelsLeft: toCount(record.speedBoostLevelsLeft, 0),
+          shieldHitsLeft: toCount(record.shieldHitsLeft, 0),
+          fireShotsLeft: toCount(record.fireShotsLeft, 0),
         };
       }
     }
@@ -69,7 +77,13 @@ export function loadProgress(): ProgressState {
  */
 export function hasProgress(): boolean {
   const progress = loadProgress();
-  return progress.level > 1 || progress.coins > 0 || progress.speedBoostLevelsLeft > 0;
+  return (
+    progress.level > 1 ||
+    progress.coins > 0 ||
+    progress.speedBoostLevelsLeft > 0 ||
+    progress.shieldHitsLeft > 0 ||
+    progress.fireShotsLeft > 0
+  );
 }
 
 /**
@@ -94,6 +108,8 @@ export function saveProgress(state: ProgressState): void {
         level: toCount(state.level, 1),
         coins: toCount(state.coins, 0),
         speedBoostLevelsLeft: toCount(state.speedBoostLevelsLeft, 0),
+        shieldHitsLeft: toCount(state.shieldHitsLeft, 0),
+        fireShotsLeft: toCount(state.fireShotsLeft, 0),
       }),
     );
   } catch {

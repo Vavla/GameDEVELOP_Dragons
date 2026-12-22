@@ -43,9 +43,9 @@ export class Hud {
   private readonly hintText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly phaseText: Phaser.GameObjects.Text;
-  private readonly breathText: Phaser.GameObjects.Text;
-  /** Последняя показанная строка зарядов — чтобы не переписывать текст каждый кадр. */
-  private lastBreathLabel = '';
+  private readonly inventoryText: Phaser.GameObjects.Text;
+  /** Последний показанный список остатков — чтобы не переписывать текст каждый кадр. */
+  private lastInventoryLabel = '';
 
   constructor(scene: Phaser.Scene, callbacks: HudCallbacks) {
     this.scene = scene;
@@ -123,13 +123,15 @@ export class Hud {
         color: '#93c5fd',
       })
       .setOrigin(1, 0);
-    this.breathText = scene.add
+    // Список остатков снаряжения: растёт вверх от нижнего левого края.
+    this.inventoryText = scene.add
       .text(HUD_MARGIN, height - 44, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '20px',
         color: '#fdba74',
+        lineSpacing: 4,
       })
-      .setOrigin(0, 0);
+      .setOrigin(0, 1);
 
     this.applyDepth();
     this.layout();
@@ -148,7 +150,7 @@ export class Hud {
       this.menuIcon,
       this.timerText,
       this.phaseText,
-      this.breathText,
+      this.inventoryText,
     ].forEach((item) => item.setDepth(HUD_DEPTH));
   }
 
@@ -189,12 +191,20 @@ export class Hud {
     this.layout();
   }
 
-  /** Обновляет индикатор зарядов дыхания (текст меняется только при изменении). */
-  setBreath(charges: number, max: number): void {
-    const label = `Дыхание: ${charges}/${max}`;
-    if (label === this.lastBreathLabel) return;
-    this.lastBreathLabel = label;
-    this.breathText.setText(label);
+  /**
+   * Обновляет список купленного снаряжения и его остатка. Виды с нулевым
+   * остатком не показываются; если не осталось ничего — список пуст.
+   */
+  setInventory(speedBoost: number, shield: number, fire: number): void {
+    const lines: string[] = [];
+    if (speedBoost > 0) lines.push(`Ускорение: ${speedBoost}`);
+    if (shield > 0) lines.push(`Щит (R): ${shield}`);
+    if (fire > 0) lines.push(`Огонь (Q): ${fire}`);
+
+    const label = lines.join('\n');
+    if (label === this.lastInventoryLabel) return;
+    this.lastInventoryLabel = label;
+    this.inventoryText.setText(label);
   }
 
   /** Ежекадровое обновление таймера и фазы. */
