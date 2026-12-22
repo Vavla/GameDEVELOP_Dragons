@@ -104,6 +104,27 @@ export const ENEMY_DRAGON_WIDTH = 180;
 /** Сколько жизней отнимает столкновение с летящим драконом. */
 export const ENEMY_DRAGON_DAMAGE = 2;
 
+/** Сколько жизней отнимает попадание вражеского дыхания (с 20 уровня). */
+export const ENEMY_BREATH_DAMAGE = 3;
+
+/** Насколько снаряд дыхания быстрее врага, чтобы не догонять его (пикселей в секунду). */
+export const ENEMY_BREATH_EXTRA_SPEED = 90;
+
+/** Верхняя граница поля, выше которой дракон дышит: струя всегда идёт издалека. */
+export const ENEMY_BREATH_MAX_Y = 220;
+
+/** Масштаб снаряда вражеского дыхания (та же картинка fire.png). */
+export const ENEMY_BREATH_SCALE = 0.35;
+
+/** Оттенок вражеского дыхания, чтобы отличать его от огня игрока. */
+export const ENEMY_BREATH_TINT = 0xff6644;
+
+/** Задержка перед первым выдохом врага (секунды). */
+export const ENEMY_BREATH_DELAY = 0.3;
+
+/** Пауза между выдохами врага (секунды). */
+export const ENEMY_BREATH_INTERVAL = 1.4;
+
 /** Ключ текстуры снаряда «дыхание дракона» (pictures/fire.png). */
 export const FIRE_TEXTURE_KEY = 'fire-breath';
 

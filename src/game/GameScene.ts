@@ -29,6 +29,7 @@ import {
   COINS_PER_LEVEL,
   COINS_PER_LEVEL_DAMAGED,
   DIFFICULTY_EXTRA_OBSTACLES,
+  ENEMY_BREATH_DAMAGE,
   ENEMY_DRAGON_DAMAGE,
   FINISH_Y,
   FIRE_PRICE,
@@ -167,6 +168,8 @@ export class GameScene extends Phaser.Scene {
     this.coins.update();
     // Враги выходят напротив дракона игрока (рисуются поверх препятствий и игрока).
     this.enemies.update(this.round.elapsed, this.round.duration, this.player.image.x);
+    // Вражеский огонь гаснет о препятствие, разрушая и его, и сам снаряд.
+    this.enemies.removeBreathsWhere((breath) => this.obstacles.hitByProjectile(breath));
 
     this.fire.update();
     // Огонь бьёт и по врагам, и по препятствиям: снаряд исчезает при попадании.
@@ -186,6 +189,11 @@ export class GameScene extends Phaser.Scene {
         this.onEnemyHit(shieldedEnemy, ENEMY_DRAGON_DAMAGE / 2);
         this.consumeShieldHits(1);
       }
+      // Дыхание врагов щит тоже сдерживает: снаряд гаснет, прочность тратится.
+      const blockedBreath = this.enemies.clearCoveredBreath((breath) => this.shield.covers(breath));
+      if (blockedBreath > 0) {
+        this.consumeShieldHits(blockedBreath);
+      }
     }
 
     const hit = this.obstacles.hitPlayer(this.player.image);
@@ -196,6 +204,11 @@ export class GameScene extends Phaser.Scene {
     const enemyHit = this.enemies.hitPlayer(this.player.image);
     if (enemyHit) {
       this.onEnemyHit(enemyHit);
+    }
+
+    // Вражеское дыхание: попадание сразу отнимает несколько жизней.
+    if (this.enemies.breathHitPlayer(this.player.image)) {
+      this.onBreathHit();
     }
 
     this.collectCoins();
@@ -227,19 +240,23 @@ export class GameScene extends Phaser.Scene {
     this.setPaused(!this.isPaused);
   }
 
-  /** Собирает монеты, пересечённые драконом, и сразу сохраняет прогресс. */
+  /**
+   * Собирает монеты, пересечённые драконом. Они копятся в раунде и попадут
+   * в кошелёк только после победы — за непройденный заход не сохраняются.
+   */
   private collectCoins(): void {
     const collected = this.coins.collect(this.player.image);
     if (collected === 0) return;
 
-    this.round.addCoins(collected * COIN_VALUE);
-    this.hud.setCoins(this.round.coins);
-    this.persistProgress();
+    this.round.addPendingCoins(collected * COIN_VALUE);
+    this.hud.setCoins(this.round.totalCoins);
   }
 
   /** Выстрел «дыханием дракона» по кнопке Q — тратит один купленный снаряд. */
   private tryFire(): void {
     if (!this.isGameplayActive()) return;
+    // Пока поднят щит, дышать огнём нельзя.
+    if (this.shield.isActive) return;
     if (this.fireShotsLeft <= 0) return;
     if (!this.fire.spawn(this.player.image.x, this.player.top)) return;
 
@@ -312,7 +329,7 @@ export class GameScene extends Phaser.Scene {
     this.consumeSpeedBoostRound();
     this.gamePhase.beginLevel(this.level, this.round.coins, this.levelConfig.scrollSpeed);
     this.persistProgress();
-    this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
+    this.hud.refresh(this.level, this.round.lives, this.round.totalCoins, this.gamePhase.number);
     this.refreshInventory();
 
     const missing = this.missingLevelTextures();
@@ -422,8 +439,7 @@ export class GameScene extends Phaser.Scene {
 
     this.microPause();
     if (lost) {
-      this.isWaitingRetry = true;
-      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+      this.onRoundLost();
     }
   }
 
@@ -435,9 +451,30 @@ export class GameScene extends Phaser.Scene {
 
     this.microPause();
     if (lost) {
-      this.isWaitingRetry = true;
-      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+      this.onRoundLost();
     }
+  }
+
+  /** Попадание вражеского дыхания: крупный урон и общая реакция на удар. */
+  private onBreathHit(): void {
+    const lost = this.round.registerHit(ENEMY_BREATH_DAMAGE);
+    this.hud.setLives(this.round.lives);
+
+    this.microPause();
+    if (lost) {
+      this.onRoundLost();
+    }
+  }
+
+  /**
+   * Заход проигран: подобранные за раунд монеты отбрасываются — они не
+   * зачисляются в кошелёк и не сохраняются.
+   */
+  private onRoundLost(): void {
+    this.round.discardPendingCoins();
+    this.hud.setCoins(this.round.totalCoins);
+    this.isWaitingRetry = true;
+    this.showMessage('Попробовать\nснова?', 'Нажми Enter');
   }
 
   /** Микро-пауза после удара: мир замирает, крупно показывается «УДАР». */
@@ -460,9 +497,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onFinish(): void {
+    // Уровень пройден — подобранные за раунд монеты зачисляются в кошелёк.
+    this.round.commitPendingCoins();
     const reward = this.round.tookDamage ? COINS_PER_LEVEL_DAMAGED : COINS_PER_LEVEL;
     this.round.addCoins(reward);
-    this.hud.setCoins(this.round.coins);
+    this.hud.setCoins(this.round.totalCoins);
     this.physics.world.pause();
 
     this.showMessage('С победой!\nЛетим дальше', `+${reward} монет`);
@@ -508,7 +547,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.speedBoostLevelsLeft = SPEED_BOOST_LEVELS;
     this.applySpeedBoost();
-    this.hud.setCoins(this.round.coins);
+    this.hud.setCoins(this.round.totalCoins);
     this.refreshInventory();
     this.persistProgress();
     return true;
@@ -520,7 +559,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     this.shieldHitsLeft += SHIELD_HITS;
-    this.hud.setCoins(this.round.coins);
+    this.hud.setCoins(this.round.totalCoins);
     this.refreshInventory();
     this.persistProgress();
     return true;
@@ -532,7 +571,7 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     this.fireShotsLeft += FIRE_SHOTS;
-    this.hud.setCoins(this.round.coins);
+    this.hud.setCoins(this.round.totalCoins);
     this.refreshInventory();
     this.persistProgress();
     return true;

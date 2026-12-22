@@ -12,6 +12,8 @@ export interface EnemySpawn {
   speedMultiplier: number;
   /** Доля раунда (0..1), после которой выходит враг (0.5 — вторая половина). */
   spawnAfter: number;
+  /** Дышит огнём вниз (с 20 уровня). */
+  breathes?: boolean;
 }
 
 /** Параметры одного уровня: длительность, скорость мира и враги. */
@@ -29,8 +31,14 @@ export interface LevelConfig {
 /**
  * Враги-драконы уровня: count драконов выходят по одному, равномерно
  * распределённые от доли firstAt раунда до 0.9. Летят на 25% быстрее препятствий.
+ * С 20 уровня драконы дышат огнём вниз (breathes = true).
  */
-function dragonWave(count: number, firstAt: number, speedMultiplier = 1.25): EnemySpawn[] {
+function dragonWave(
+  count: number,
+  firstAt: number,
+  speedMultiplier = 1.25,
+  breathes = false,
+): EnemySpawn[] {
   const lastAt = 0.9;
   const step = count > 1 ? (lastAt - firstAt) / (count - 1) : 0;
   return Array.from({ length: count }, (_, index) => ({
@@ -38,6 +46,7 @@ function dragonWave(count: number, firstAt: number, speedMultiplier = 1.25): Ene
     count: 1,
     speedMultiplier,
     spawnAfter: firstAt + index * step,
+    breathes,
   }));
 }
 
@@ -62,7 +71,7 @@ export const LEVELS: readonly LevelConfig[] = [
   { id: 17, name: 'Прицельные копья', duration: 37, scrollSpeed: 340, enemies: dragonWave(7, 0.2) },
   { id: 18, name: 'Огненные всадники', duration: 38, scrollSpeed: 350, enemies: dragonWave(8, 0.2) },
   { id: 19, name: 'Небесная битва', duration: 40, scrollSpeed: 360, enemies: dragonWave(8, 0.2) },
-  { id: 20, name: 'Гнездо', duration: 45, scrollSpeed: 370, enemies: dragonWave(9, 0.2) },
+  { id: 20, name: 'Гнездо', duration: 45, scrollSpeed: 370, enemies: dragonWave(9, 0.2, 1.25, true) },
 ];
 
 /**
