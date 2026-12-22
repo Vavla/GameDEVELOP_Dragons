@@ -80,23 +80,29 @@ export const MENU_TITLE_BUTTON_GAP = 20;
 /** Отступ между кнопками стартового экрана (пикселей). */
 export const MENU_BUTTON_GAP = 35;
 
-/** После прохождения этого уровня грузятся картинки «злого дракона». */
-export const ANGRY_DRAGON_AFTER_LEVEL = 5;
-
-/** Ключ текстуры злого дракона-препятствия. */
+/** Ключ текстуры летящего дракона-врага. */
 export const ANGRY_DRAGON_TEXTURE_KEY = 'angry-dragon';
-
-/** Сколько жизней отнимает столкновение со злым драконом. */
-export const ANGRY_DRAGON_DAMAGE = 3;
-
-/** Длительность подсказки о злом драконе (мс). */
-export const ANGRY_DRAGON_HINT_MS = 4000;
 
 /** Целевая ширина летящего дракона-врага на экране (пикселей). */
 export const ENEMY_DRAGON_WIDTH = 180;
 
 /** Сколько жизней отнимает столкновение с летящим драконом. */
-export const ENEMY_DRAGON_DAMAGE = 1;
+export const ENEMY_DRAGON_DAMAGE = 2;
+
+/** Ключ текстуры снаряда «дыхание дракона» (pictures/fire.png). */
+export const FIRE_TEXTURE_KEY = 'fire-breath';
+
+/** Масштаб снаряда относительно исходной картинки (fire.png 450×450). */
+export const FIRE_SCALE = 0.3;
+
+/** Скорость снаряда «дыхание дракона» вверх (пикселей в секунду). */
+export const FIRE_SPEED = 700;
+
+/** Максимальное число зарядов дыхания дракона. */
+export const BREATH_MAX_CHARGES = 3;
+
+/** Время восстановления одного заряда дыхания (мс). */
+export const BREATH_RECHARGE_MS = 1200;
 
 /** Уровень, с которого включается цикл сложности (после 3-го). */
 export const LEVEL_DIFFICULTY_START = 4;
@@ -169,6 +175,9 @@ export const HUD_ITEM_GAP = 18;
 
 /** Глубина игрового слоя: препятствия, враги и монеты — позади меню и подсказок. */
 export const GAMEPLAY_DEPTH = 1;
+
+/** Глубина летящего дракона-врага: выше препятствий и игрока, чтобы не перекрывался. */
+export const ENEMY_DEPTH = 3;
 
 /** Глубина оверлея сообщений (щит, текст, кнопки) — выше игрового слоя и HUD. */
 export const MESSAGE_DEPTH = 8;

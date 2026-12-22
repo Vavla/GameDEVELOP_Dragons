@@ -43,6 +43,9 @@ export class Hud {
   private readonly hintText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly phaseText: Phaser.GameObjects.Text;
+  private readonly breathText: Phaser.GameObjects.Text;
+  /** Последняя показанная строка зарядов — чтобы не переписывать текст каждый кадр. */
+  private lastBreathLabel = '';
 
   constructor(scene: Phaser.Scene, callbacks: HudCallbacks) {
     this.scene = scene;
@@ -53,7 +56,7 @@ export class Hud {
       .text(
         width / 2,
         height - 20,
-        'Стрелки или WASD - твоя уздечка. Уклоняйся от летящих навстречу препятствий и получай монеты за каждый успешный полёт',
+        'Стрелки или WASD - твоя уздечка, Q - дыхание огня. Уклоняйся от летящих навстречу препятствий и получай монеты за каждый успешный полёт',
         {
           fontFamily: 'system-ui, sans-serif',
           fontSize: '17px',
@@ -120,6 +123,13 @@ export class Hud {
         color: '#93c5fd',
       })
       .setOrigin(1, 0);
+    this.breathText = scene.add
+      .text(HUD_MARGIN, height - 44, '', {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '20px',
+        color: '#fdba74',
+      })
+      .setOrigin(0, 0);
 
     this.applyDepth();
     this.layout();
@@ -138,6 +148,7 @@ export class Hud {
       this.menuIcon,
       this.timerText,
       this.phaseText,
+      this.breathText,
     ].forEach((item) => item.setDepth(HUD_DEPTH));
   }
 
@@ -176,6 +187,14 @@ export class Hud {
   setCoins(coins: number): void {
     this.coinsText.setText(`${coins}`);
     this.layout();
+  }
+
+  /** Обновляет индикатор зарядов дыхания (текст меняется только при изменении). */
+  setBreath(charges: number, max: number): void {
+    const label = `Дыхание: ${charges}/${max}`;
+    if (label === this.lastBreathLabel) return;
+    this.lastBreathLabel = label;
+    this.breathText.setText(label);
   }
 
   /** Ежекадровое обновление таймера и фазы. */

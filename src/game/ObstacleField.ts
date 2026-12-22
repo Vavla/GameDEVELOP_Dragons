@@ -1,8 +1,6 @@
 import Phaser from 'phaser';
 import { HitMask, masksOverlap } from './HitMask';
 import {
-  ANGRY_DRAGON_AFTER_LEVEL,
-  ANGRY_DRAGON_TEXTURE_KEY,
   BASE_OBSTACLES,
   GAMEPLAY_DEPTH,
   MAX_OBSTACLES_PER_ROW,
@@ -18,15 +16,11 @@ import {
   ROWS,
   rowSpacingFor,
 } from './constants';
+import type { FireTarget } from './FireField';
 
-export type ObstacleType = 'bad_1' | 'bad_2' | 'bad_3' | typeof ANGRY_DRAGON_TEXTURE_KEY;
+export type ObstacleType = 'bad_1' | 'bad_2' | 'bad_3';
 
-const OBSTACLE_TYPES: ObstacleType[] = [
-  'bad_1',
-  'bad_2',
-  'bad_3',
-  ANGRY_DRAGON_TEXTURE_KEY,
-];
+const OBSTACLE_TYPES: ObstacleType[] = ['bad_1', 'bad_2', 'bad_3'];
 
 /** Задание на генерацию одного ряда препятствий. */
 interface RowSpec {
@@ -39,7 +33,7 @@ interface RowSpec {
  * удаляет улетевшие препятствия и проверяет столкновение с игроком.
  * Игровая сцена только вызывает методы и реагирует на результат.
  */
-export class ObstacleField {
+export class ObstacleField implements FireTarget {
   private readonly scene: Phaser.Scene;
   private readonly group: Phaser.Physics.Arcade.Group;
   private readonly masks = new Map<string, HitMask>();
@@ -69,38 +63,12 @@ export class ObstacleField {
       console.warn(`generateLevel: уровень ${level} ограничен ${capacity} препятствиями.`);
     }
     const specs = this.buildRowSpecs(count, width);
-    const dragonRows = this.pickDragonRows(specs.length, this.dragonCountForLevel(level));
-    specs.forEach((spec, index) =>
-      this.spawnRow(spec.y, spec.count, speed, dragonRows.has(index) ? 1 : 0),
-    );
+    specs.forEach((spec) => this.spawnRow(spec.y, spec.count, speed));
   }
 
-  /** Какие обычные типы доступны: bad_2 со 2-го, bad_3 с 3-го. Дракон добавляется отдельно. */
+  /** Какие типы доступны: bad_2 со 2-го, bad_3 с 3-го. */
   private maxTypeIndexForLevel(level: number): number {
     return Math.min(level - 1, 2);
-  }
-
-  /**
-   * Сколько злых драконов на уровне: 1 на 6-м, дальше на одного больше
-   * за каждый уровень. Драконы не выходят за число рядов и препятствий.
-   */
-  private dragonCountForLevel(level: number): number {
-    if (level <= ANGRY_DRAGON_AFTER_LEVEL) return 0;
-    if (!this.scene.textures.exists(ANGRY_DRAGON_TEXTURE_KEY)) return 0;
-    return level - ANGRY_DRAGON_AFTER_LEVEL;
-  }
-
-  /**
-   * Случайно выбирает ряды для драконов: не больше одного дракона в ряду,
-   * чтобы вместе с обычными препятствиями в ряду оставалось не больше двух.
-   */
-  private pickDragonRows(rowCount: number, dragonCount: number): Set<number> {
-    const chosen = new Set<number>();
-    const limit = Math.min(dragonCount, rowCount);
-    while (chosen.size < limit) {
-      chosen.add(Phaser.Math.Between(0, rowCount - 1));
-    }
-    return chosen;
   }
 
   /**
@@ -172,6 +140,24 @@ export class ObstacleField {
     obstacle.destroy();
   }
 
+  /**
+   * Снаряд огня, коснувшийся видимой части препятствия, разрушает его.
+   * Проверка идёт по маскам видимых пикселей — так же, как по врагам.
+   */
+  hitByProjectile(projectile: Phaser.GameObjects.Image): boolean {
+    const projectileMask = this.getMask(projectile.texture.key);
+    for (const child of this.group.getChildren()) {
+      const obstacle = child as Phaser.Physics.Arcade.Image;
+      const obstacleMask = this.getMask(obstacle.texture.key);
+      if (masksOverlap(projectile, projectileMask, obstacle, obstacleMask)) {
+        obstacle.destroy();
+        return true;
+      }
+    }
+    return false;
+  }
+
+
   /** Полная очистка перед новым уровнем. */
   reset(): void {
     this.group.clear(true, true);
@@ -211,20 +197,13 @@ export class ObstacleField {
     }
   }
 
-  /**
-   * Создаёт один ряд препятствий (общий путь для фазы 1 и фазы 2).
-   * dragons — сколько позиций ряда занимает злой дракон (0 или 1).
-   */
-  private spawnRow(y: number, count: number, speed: number, dragons = 0): void {
+  /** Создаёт один ряд препятствий (общий путь для фазы 1 и фазы 2). */
+  private spawnRow(y: number, count: number, speed: number): void {
     this.topRowY = Math.min(this.topRowY, y);
     const types = this.availableTypes();
-    this.randomRowPositions(count).forEach((x, index) => {
+    this.randomRowPositions(count).forEach((x) => {
       const type: ObstacleType =
-        index < dragons
-          ? ANGRY_DRAGON_TEXTURE_KEY
-          : types.length > 0
-            ? types[Phaser.Math.Between(0, types.length - 1)]
-            : 'bad_1';
+        types.length > 0 ? types[Phaser.Math.Between(0, types.length - 1)] : 'bad_1';
       const obstacle = this.group.create(x, y, type) as Phaser.Physics.Arcade.Image;
       // Вписываем кристалл в габарит OBSTACLE_DIAMETER, сохраняя пропорции картинки.
       obstacle.setScale(OBSTACLE_DIAMETER / Math.max(obstacle.width, obstacle.height));
@@ -235,8 +214,7 @@ export class ObstacleField {
 
   /**
    * Типы, доступные на текущем уровне и уже загруженные в кеш.
-   * На 1-м уровне — только bad_1, на 2-м — bad_1/bad_2, дальше — все обычные.
-   * Злой дракон в этот пул не входит: его количество задаётся отдельно.
+   * На 1-м уровне — только bad_1, на 2-м — bad_1/bad_2, дальше — все.
    */
   private availableTypes(): ObstacleType[] {
     return OBSTACLE_TYPES.slice(0, this.maxTypeIndex + 1).filter((type) =>

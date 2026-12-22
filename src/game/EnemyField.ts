@@ -2,11 +2,10 @@ import Phaser from 'phaser';
 import { HitMask, masksOverlap } from './HitMask';
 import {
   ANGRY_DRAGON_TEXTURE_KEY,
+  ENEMY_DEPTH,
   ENEMY_DRAGON_WIDTH,
-  GAMEPLAY_DEPTH,
-  OBSTACLE_MAX_X,
-  OBSTACLE_MIN_X,
 } from './constants';
+import type { FireTarget } from './FireField';
 import type { EnemySpawn } from './levels';
 
 /**
@@ -14,7 +13,7 @@ import type { EnemySpawn } from './levels';
  * Спавн задаётся таблицей уровня: сколько врагов, насколько они быстрее
  * препятствий и в какой момент раунда (доля длительности) они выходят.
  */
-export class EnemyField {
+export class EnemyField implements FireTarget {
   private readonly scene: Phaser.Scene;
   private readonly group: Phaser.Physics.Arcade.Group;
   private readonly masks = new Map<string, HitMask>();
@@ -34,12 +33,15 @@ export class EnemyField {
     this.baseSpeed = baseSpeed;
   }
 
-  /** Спавнит врагов, чьё время наступило, и убирает улетевших за нижний край. */
-  update(elapsed: number, duration: number): void {
+  /**
+   * Спавнит врагов, чьё время наступило, и убирает улетевших за нижний край.
+   * Враги выходят напротив дракона игрока (по его текущему X).
+   */
+  update(elapsed: number, duration: number, playerX: number): void {
     this.specs.forEach((spec, index) => {
       if (this.spawned[index] || elapsed < spec.spawnAfter * duration) return;
       this.spawned[index] = true;
-      this.spawn(spec);
+      this.spawn(spec, playerX);
     });
 
     this.group.getChildren().forEach((child) => {
@@ -68,6 +70,24 @@ export class EnemyField {
     enemy.destroy();
   }
 
+  /**
+   * Сбивает первого врага, чья видимая часть (голова, крыло и т. д.) задета
+   * снарядом. Проверка идёт по маскам видимых пикселей, поэтому попадание
+   * засчитывается при касании любой части дракона, а не только центра.
+   */
+  hitByProjectile(projectile: Phaser.GameObjects.Image): boolean {
+    const projectileMask = this.getMask(projectile.texture.key);
+    for (const child of this.group.getChildren()) {
+      const enemy = child as Phaser.Physics.Arcade.Image;
+      const enemyMask = this.getMask(enemy.texture.key);
+      if (masksOverlap(projectile, projectileMask, enemy, enemyMask)) {
+        enemy.destroy();
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Полная очистка перед новым уровнем. */
   reset(): void {
     this.group.clear(true, true);
@@ -75,19 +95,18 @@ export class EnemyField {
     this.spawned = [];
   }
 
-  /** Создаёт драконов одного задания сверху экрана. */
-  private spawn(spec: EnemySpawn): void {
+  /** Создаёт драконов одного задания сверху экрана, напротив дракона игрока. */
+  private spawn(spec: EnemySpawn, playerX: number): void {
     const speed = this.baseSpeed * spec.speedMultiplier;
     for (let i = 0; i < spec.count; i += 1) {
-      const x = Phaser.Math.Between(OBSTACLE_MIN_X, OBSTACLE_MAX_X);
       const enemy = this.group.create(
-        x,
+        playerX,
         -ENEMY_DRAGON_WIDTH,
         ANGRY_DRAGON_TEXTURE_KEY,
       ) as Phaser.Physics.Arcade.Image;
       enemy.setScale(ENEMY_DRAGON_WIDTH / Math.max(enemy.width, enemy.height));
       enemy.setVelocityY(speed);
-      enemy.setDepth(GAMEPLAY_DEPTH);
+      enemy.setDepth(ENEMY_DEPTH);
     }
   }
 

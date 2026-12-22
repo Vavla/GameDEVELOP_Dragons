@@ -7,9 +7,11 @@ import backgroundUrl from './pictures/fon1.png';
 import bad2Url from './pictures/bad_2.png';
 import bad3Url from './pictures/bad_3.png';
 import coinUrl from './pictures/one_money.png';
+import fireUrl from './pictures/fire.png';
 import { BackgroundLayer } from './BackgroundLayer';
 import { CoinField } from './CoinField';
 import { EnemyField } from './EnemyField';
+import { FireField } from './FireField';
 import { Hud } from './Hud';
 import { ObstacleField } from './ObstacleField';
 import { Phase, PHASE_2 } from './Phase';
@@ -20,9 +22,6 @@ import { getLevelConfig } from './levels';
 import type { LevelConfig } from './levels';
 import { loadProgress, saveProgress } from './progress';
 import {
-  ANGRY_DRAGON_AFTER_LEVEL,
-  ANGRY_DRAGON_DAMAGE,
-  ANGRY_DRAGON_HINT_MS,
   ANGRY_DRAGON_TEXTURE_KEY,
   COIN_TEXTURE_KEY,
   COIN_VALUE,
@@ -31,6 +30,7 @@ import {
   DIFFICULTY_EXTRA_OBSTACLES,
   ENEMY_DRAGON_DAMAGE,
   FINISH_Y,
+  FIRE_TEXTURE_KEY,
   HIT_FREEZE_MS,
   LEVEL_DIFFICULTY_PATTERN,
   LEVEL_DIFFICULTY_START,
@@ -59,12 +59,14 @@ export class GameScene extends Phaser.Scene {
   private obstacles!: ObstacleField;
   private coins!: CoinField;
   private enemies!: EnemyField;
+  private fire!: FireField;
   private round!: Round;
   private gamePhase!: Phase;
   private player!: Player;
   private hud!: Hud;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
+  private fireKey!: Phaser.Input.Keyboard.Key;
   private finishBand!: Phaser.GameObjects.Rectangle;
   private shieldImage!: Phaser.GameObjects.Image;
   private messageText!: Phaser.GameObjects.Text;
@@ -82,11 +84,8 @@ export class GameScene extends Phaser.Scene {
   private showTutorialOnStart = true;
   private isWaitingRetry = false;
   private isFrozen = false;
-  private angryDragonHintShown = false;
   /** Сколько раундов ещё действует купленное ускорение дракона. */
   private speedBoostLevelsLeft = 0;
-  /** Ключи текстур, которые уже запрошены в фоне (чтобы не грузить дважды). */
-  private readonly requestedTextures = new Set<string>();
 
   constructor() {
     super('GameScene');
@@ -103,10 +102,10 @@ export class GameScene extends Phaser.Scene {
     if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
     if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
     if (!this.textures.exists(COIN_TEXTURE_KEY)) this.load.image(COIN_TEXTURE_KEY, coinUrl);
+    if (!this.textures.exists(FIRE_TEXTURE_KEY)) this.load.image(FIRE_TEXTURE_KEY, fireUrl);
   }
 
   create(): void {
-    this.angryDragonHintShown = false;
     const progress = loadProgress();
     this.level = progress.level;
     this.speedBoostLevelsLeft = progress.speedBoostLevelsLeft;
@@ -116,6 +115,7 @@ export class GameScene extends Phaser.Scene {
     this.obstacles = new ObstacleField(this);
     this.coins = new CoinField(this);
     this.enemies = new EnemyField(this);
+    this.fire = new FireField(this);
     this.round = new Round();
     this.round.addCoins(progress.coins);
     this.gamePhase = new Phase();
@@ -153,7 +153,16 @@ export class GameScene extends Phaser.Scene {
     this.background.update(seconds);
     this.obstacles.update();
     this.coins.update();
-    this.enemies.update(this.round.elapsed, this.round.duration);
+    // Враги выходят напротив дракона игрока (рисуются поверх препятствий и игрока).
+    this.enemies.update(this.round.elapsed, this.round.duration, this.player.image.x);
+
+    this.fire.update(seconds);
+    if (Phaser.Input.Keyboard.JustDown(this.fireKey)) {
+      this.tryFire();
+    }
+    // Огонь бьёт и по врагам, и по препятствиям: снаряд исчезает при попадании.
+    this.fire.hitTargets([this.enemies, this.obstacles]);
+    this.hud.setBreath(this.fire.charges, this.fire.maxCharges);
 
     const hit = this.obstacles.hitPlayer(this.player.image);
     if (hit) {
@@ -204,6 +213,13 @@ export class GameScene extends Phaser.Scene {
     this.persistProgress();
   }
 
+  /** Выстрел «дыханием дракона» по кнопке Q — только при наличии заряда. */
+  private tryFire(): void {
+    if (this.fire.tryFire(this.player.image.x, this.player.top)) {
+      this.hud.setBreath(this.fire.charges, this.fire.maxCharges);
+    }
+  }
+
   /** Пишет уровень, монеты и остаток купленного улучшения в localStorage. */
   private persistProgress(): void {
     saveProgress({
@@ -226,11 +242,13 @@ export class GameScene extends Phaser.Scene {
     this.obstacles.reset();
     this.coins.reset();
     this.enemies.reset();
+    this.fire.reset();
     this.player.resetPosition();
     this.consumeSpeedBoostRound();
     this.gamePhase.beginLevel(this.level, this.round.coins, this.levelConfig.scrollSpeed);
     this.persistProgress();
     this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
+    this.hud.setBreath(this.fire.charges, this.fire.maxCharges);
 
     const missing = this.missingLevelTextures();
     if (missing.length === 0) {
@@ -282,7 +300,7 @@ export class GameScene extends Phaser.Scene {
     const hasDragonEnemy = this.levelConfig.enemies.some(
       (enemy) => enemy.type === 'dragon-straight',
     );
-    if (this.level > ANGRY_DRAGON_AFTER_LEVEL || hasDragonEnemy) {
+    if (hasDragonEnemy) {
       required.push([ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl]);
     }
     return required.filter(([key]) => !this.textures.exists(key));
@@ -299,34 +317,6 @@ export class GameScene extends Phaser.Scene {
   /** Скорость препятствий с учётом фазы; база задаётся конфигом уровня. */
   private levelSpeed(): number {
     return this.gamePhase.speed;
-  }
-
-  /** Одноразовая подсказка после первого столкновения со злым драконом. */
-  private showAngryDragonHint(): void {
-    const hint = this.add
-      .text(
-        this.scale.width / 2,
-        this.scale.height - 110,
-        `Злой дракон отнимает сразу ${ANGRY_DRAGON_DAMAGE} жизни!`,
-        {
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '20px',
-          color: '#fca5a5',
-          align: 'center',
-          wordWrap: { width: this.scale.width - 80 },
-        },
-      )
-      .setOrigin(0.5)
-      .setDepth(15)
-      .setShadow(2, 2, '#000000', 0.8, true);
-
-    this.tweens.add({
-      targets: hint,
-      alpha: 0,
-      delay: ANGRY_DRAGON_HINT_MS,
-      duration: 600,
-      onComplete: () => hint.destroy(),
-    });
   }
 
   /** Первый уровень начинается с обучения: стрелки движения и правила. */
@@ -361,16 +351,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onObstacleHit(obstacle: Phaser.Physics.Arcade.Image): void {
-    const isAngryDragon = obstacle.texture.key === ANGRY_DRAGON_TEXTURE_KEY;
-
     this.obstacles.remove(obstacle);
-    const lost = this.round.registerHit(isAngryDragon ? ANGRY_DRAGON_DAMAGE : 1);
+    const lost = this.round.registerHit(1);
     this.hud.setLives(this.round.lives);
-
-    if (isAngryDragon && !this.angryDragonHintShown) {
-      this.angryDragonHintShown = true;
-      this.showAngryDragonHint();
-    }
 
     this.microPause();
     if (lost) {
@@ -421,39 +404,10 @@ export class GameScene extends Phaser.Scene {
     this.continueButton.setVisible(true);
     this.exitButton.setVisible(true);
 
-    // После 5-го уровня заранее подгружаем «злого дракона», пока игрок
-    // читает сообщение о победе. Загрузка фоновая и не блокирует сцену.
-    if (this.level >= ANGRY_DRAGON_AFTER_LEVEL) {
-      this.loadAngryDragon();
-    }
-
     // Победа сразу засчитывает следующий уровень в сохранение, чтобы выход
     // в меню после победы не терял прогресс, даже если не нажать «Продолжить».
     this.level += 1;
     this.persistProgress();
-  }
-
-  /** Фоновая загрузка «злого дракона» после 5-го уровня. */
-  private loadAngryDragon(): void {
-    this.loadTextureInBackground(ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl);
-  }
-
-  /** Кладёт текстуру в общий кеш, не блокируя сцену. */
-  private loadTextureInBackground(key: string, url: string): void {
-    if (this.textures.exists(key) || this.requestedTextures.has(key)) return;
-
-    this.requestedTextures.add(key);
-    const image = new Image();
-    image.onload = () => {
-      if (!this.textures.exists(key)) {
-        this.textures.addImage(key, image);
-      }
-    };
-    image.onerror = () => {
-      this.requestedTextures.delete(key);
-      console.warn(`Не удалось загрузить текстуру «${key}».`);
-    };
-    image.src = url;
   }
 
   /** Возврат в меню: уровень, монеты и купленное улучшение остаются в сохранении. */
@@ -650,6 +604,7 @@ export class GameScene extends Phaser.Scene {
       'W' | 'A' | 'S' | 'D',
       Phaser.Input.Keyboard.Key
     >;
+    this.fireKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     this.input.keyboard.on('keydown-ENTER', () => {
       if (!this.round.isFinished) return;
       this.startLevel();
