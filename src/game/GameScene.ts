@@ -332,6 +332,11 @@ export class GameScene extends Phaser.Scene {
     this.hud.refresh(this.level, this.round.lives, this.round.totalCoins, this.gamePhase.number);
     this.refreshInventory();
 
+    // Подсказку об управлении показываем только в раунде обучения.
+    if (this.level > TUTORIAL_LEVEL) {
+      this.hud.hideHint();
+    }
+
     const missing = this.missingLevelTextures();
     if (missing.length === 0) {
       this.beginLevel();

@@ -6,15 +6,23 @@ import {
   HUD_ITEM_GAP,
   HUD_MARGIN,
   HUD_TOP_Y,
+  RULES_TEXT,
 } from './constants';
 
 /** Глубина отрисовки HUD: всегда поверх препятствий и фона. */
 const HUD_DEPTH = 5;
 
+/** Глубина оверлея правил: выше мини-меню. */
+const RULES_DEPTH = 25;
+
 /** Размеры и отступ всплывающего мини-меню. */
 const MENU_POPUP_WIDTH = 260;
-const MENU_POPUP_HEIGHT = 150;
+const MENU_POPUP_HEIGHT = 210;
 const MENU_POPUP_GAP = 12;
+
+/** Размеры панели с правилами. */
+const RULES_PANEL_WIDTH = 640;
+const RULES_PANEL_HEIGHT = 480;
 
 /** Действия, которые HUD сообщает сцене. */
 export interface HudCallbacks {
@@ -40,6 +48,7 @@ export class Hud {
   private readonly coinsText: Phaser.GameObjects.Text;
   private readonly menuIcon: Phaser.GameObjects.Image;
   private readonly menuPopup: Phaser.GameObjects.Container;
+  private readonly rulesPopup: Phaser.GameObjects.Container;
   private readonly hintText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly phaseText: Phaser.GameObjects.Text;
@@ -108,6 +117,7 @@ export class Hud {
     this.menuIcon.on('pointerdown', () => this.toggleMenu());
 
     this.menuPopup = this.createMenuPopup(scene);
+    this.rulesPopup = this.createRulesPopup(scene);
 
     this.timerText = scene.add
       .text(width - HUD_MARGIN, height - 44, '', {
@@ -167,6 +177,7 @@ export class Hud {
 
   closeMenu(): void {
     if (!this.menuPopup.visible) return;
+    this.closeRules();
     this.menuPopup.setVisible(false);
     this.callbacks.onMenuClose();
   }
@@ -189,6 +200,11 @@ export class Hud {
   setCoins(coins: number): void {
     this.coinsText.setText(`${coins}`);
     this.layout();
+  }
+
+  /** Скрывает нижнюю подсказку об управлении (после раунда обучения). */
+  hideHint(): void {
+    this.hintText.setVisible(false);
   }
 
   /**
@@ -246,7 +262,7 @@ export class Hud {
     }
   }
 
-  /** Мини-меню: затемнение, панель, «Магазин Гнездо» и «Выход». */
+  /** Мини-меню: затемнение, панель, «Магазин Гнездо», «Правила» и «Выход». */
   private createMenuPopup(scene: Phaser.Scene): Phaser.GameObjects.Container {
     const { width, height } = scene.scale;
     const centerX = width - HUD_MARGIN - MENU_POPUP_WIDTH / 2;
@@ -263,7 +279,7 @@ export class Hud {
       .setInteractive();
 
     const title = scene.add
-      .text(centerX, centerY - 48, 'Меню', {
+      .text(centerX, centerY - 80, 'Меню', {
         fontFamily: 'Georgia, serif',
         fontSize: '22px',
         fontStyle: 'bold',
@@ -274,22 +290,92 @@ export class Hud {
     const shopButton = this.createPopupButton(
       scene,
       centerX,
-      centerY - 2,
+      centerY - 30,
       'Магазин Гнездо',
       () => this.callbacks.onShop(),
+    );
+    const rulesButton = this.createPopupButton(
+      scene,
+      centerX,
+      centerY + 18,
+      'Правила',
+      () => this.openRules(),
     );
     const exitButton = this.createPopupButton(
       scene,
       centerX,
-      centerY + 46,
+      centerY + 66,
       'Выход',
       () => this.callbacks.onExit(),
     );
 
     return scene.add
-      .container(0, 0, [dim, panel, title, shopButton, exitButton])
+      .container(0, 0, [dim, panel, title, shopButton, rulesButton, exitButton])
       .setDepth(20)
       .setVisible(false);
+  }
+
+  /**
+   * Оверлей «Правила»: перечень клавиш управления и краткие правила игры.
+   * Открывается поверх мини-меню, поэтому игра остаётся на паузе.
+   */
+  private createRulesPopup(scene: Phaser.Scene): Phaser.GameObjects.Container {
+    const { width, height } = scene.scale;
+
+    const dim = scene.add
+      .rectangle(width / 2, height / 2, width, height, 0x000000, 0.55)
+      .setInteractive();
+    dim.on('pointerdown', () => this.closeRules());
+
+    const panel = scene.add
+      .rectangle(width / 2, height / 2, RULES_PANEL_WIDTH, RULES_PANEL_HEIGHT, 0x1e293b, 0.98)
+      .setStrokeStyle(2, 0xfacc15)
+      .setInteractive();
+
+    const title = scene.add
+      .text(width / 2, height / 2 - RULES_PANEL_HEIGHT / 2 + 42, 'Правила', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '32px',
+        fontStyle: 'bold',
+        color: '#facc15',
+      })
+      .setOrigin(0.5);
+
+    const rules = scene.add
+      .text(width / 2, height / 2, RULES_TEXT, {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: '18px',
+        color: '#ffffff',
+        align: 'center',
+        lineSpacing: 6,
+        wordWrap: { width: RULES_PANEL_WIDTH - 60, useAdvancedWrap: true },
+      })
+      .setOrigin(0.5);
+
+    const closeButton = this.createPopupButton(
+      scene,
+      width / 2,
+      height / 2 + RULES_PANEL_HEIGHT / 2 - 36,
+      'Закрыть',
+      () => this.closeRules(),
+    );
+
+    return scene.add
+      .container(0, 0, [dim, panel, title, rules, closeButton])
+      .setDepth(RULES_DEPTH)
+      .setVisible(false);
+  }
+
+  /** Показывает правила поверх мини-меню. */
+  private openRules(): void {
+    if (this.rulesPopup.visible) return;
+    this.rulesPopup.setVisible(true);
+  }
+
+  /** Закрывает правила, возвращая к мини-меню. */
+  private closeRules(): void {
+    if (!this.rulesPopup.visible) return;
+    this.rulesPopup.setVisible(false);
   }
 
   private createPopupButton(
