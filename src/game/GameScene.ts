@@ -6,25 +6,35 @@ import shieldUrl from './pictures/shield.png';
 import backgroundUrl from './pictures/fon1.png';
 import bad2Url from './pictures/bad_2.png';
 import bad3Url from './pictures/bad_3.png';
+import coinUrl from './pictures/one_money.png';
 import { BackgroundLayer } from './BackgroundLayer';
+import { CoinField } from './CoinField';
+import { EnemyField } from './EnemyField';
 import { Hud } from './Hud';
 import { ObstacleField } from './ObstacleField';
-import { Phase } from './Phase';
+import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
 import { Tutorial } from './Tutorial';
+import { getLevelConfig } from './levels';
+import type { LevelConfig } from './levels';
+import { loadProgress, saveProgress } from './progress';
 import {
   ANGRY_DRAGON_AFTER_LEVEL,
   ANGRY_DRAGON_DAMAGE,
   ANGRY_DRAGON_HINT_MS,
   ANGRY_DRAGON_TEXTURE_KEY,
+  COIN_TEXTURE_KEY,
+  COIN_VALUE,
   COINS_PER_LEVEL,
+  COINS_PER_LEVEL_DAMAGED,
   DIFFICULTY_EXTRA_OBSTACLES,
-  DIFFICULTY_SPEED_MULTIPLIER,
+  ENEMY_DRAGON_DAMAGE,
   FINISH_Y,
   HIT_FREEZE_MS,
   LEVEL_DIFFICULTY_PATTERN,
   LEVEL_DIFFICULTY_START,
+  MESSAGE_DEPTH,
   SPEED_BOOST_LEVELS,
   SPEED_BOOST_MULTIPLIER,
   SPEED_BOOST_PRICE,
@@ -47,6 +57,8 @@ import type { LevelDifficulty } from './constants';
 export class GameScene extends Phaser.Scene {
   private background!: BackgroundLayer;
   private obstacles!: ObstacleField;
+  private coins!: CoinField;
+  private enemies!: EnemyField;
   private round!: Round;
   private gamePhase!: Phase;
   private player!: Player;
@@ -62,8 +74,12 @@ export class GameScene extends Phaser.Scene {
   private pauseOverlay!: Phaser.GameObjects.Container;
   private hitText!: Phaser.GameObjects.Text;
   private level = 1;
+  /** Параметры текущего уровня из таблицы. */
+  private levelConfig!: LevelConfig;
   private isPaused = false;
   private tutorialActive = false;
+  /** Нужно ли показать обучение при старте этого забега (решает меню). */
+  private showTutorialOnStart = true;
   private isWaitingRetry = false;
   private isFrozen = false;
   private angryDragonHintShown = false;
@@ -76,21 +92,32 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
+  init(data: { showTutorial?: boolean }): void {
+    this.showTutorialOnStart = data.showTutorial ?? true;
+  }
+
   preload(): void {
     // Ассеты, которые не грузит меню. Дракон и bad_1 уже загружены в MenuScene.
     if (!this.textures.exists('icon-level')) this.load.image('icon-level', iconLevelUrl);
     if (!this.textures.exists('icon-menu')) this.load.image('icon-menu', iconMenuUrl);
     if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
     if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
+    if (!this.textures.exists(COIN_TEXTURE_KEY)) this.load.image(COIN_TEXTURE_KEY, coinUrl);
   }
 
   create(): void {
     this.angryDragonHintShown = false;
+    const progress = loadProgress();
+    this.level = progress.level;
+    this.speedBoostLevelsLeft = progress.speedBoostLevelsLeft;
     this.cameras.main.setBackgroundColor('#1e3a8a');
 
     this.background = new BackgroundLayer(this);
     this.obstacles = new ObstacleField(this);
+    this.coins = new CoinField(this);
+    this.enemies = new EnemyField(this);
     this.round = new Round();
+    this.round.addCoins(progress.coins);
     this.gamePhase = new Phase();
     this.registerKeys();
     this.player = new Player(this, this.wasd, this.cursors);
@@ -125,15 +152,23 @@ export class GameScene extends Phaser.Scene {
     this.player.update(seconds);
     this.background.update(seconds);
     this.obstacles.update();
+    this.coins.update();
+    this.enemies.update(this.round.elapsed, this.round.duration);
 
     const hit = this.obstacles.hitPlayer(this.player.image);
     if (hit) {
       this.onObstacleHit(hit);
     }
 
+    const enemyHit = this.enemies.hitPlayer(this.player.image);
+    if (enemyHit) {
+      this.onEnemyHit(enemyHit);
+    }
+
+    this.collectCoins();
+
     const event = this.round.tick(seconds, this.player.top);
-    this.updatePhase();
-    this.hud.updateTimer(this.round.elapsed, this.gamePhase.number);
+    this.hud.updateTimer(this.round.elapsed, this.gamePhase.number, this.round.duration);
 
     if (event === 'won') {
       this.finishBand.setVisible(true);
@@ -159,17 +194,28 @@ export class GameScene extends Phaser.Scene {
     this.setPaused(!this.isPaused);
   }
 
-  /** Синхронизирует фазу с монетами; вход в фазу 2 ускоряет препятствия и добавляет ряды. */
-  private updatePhase(): void {
-    if (!this.gamePhase.syncWithCoins(this.round.coins)) return;
+  /** Собирает монеты, пересечённые драконом, и сразу сохраняет прогресс. */
+  private collectCoins(): void {
+    const collected = this.coins.collect(this.player.image);
+    if (collected === 0) return;
 
-    const speed = this.levelSpeed();
-    this.obstacles.setSpeed(speed);
-    this.obstacles.spawnExtraRows(this.level, speed);
+    this.round.addCoins(collected * COIN_VALUE);
+    this.hud.setCoins(this.round.coins);
+    this.persistProgress();
+  }
+
+  /** Пишет уровень, монеты и остаток купленного улучшения в localStorage. */
+  private persistProgress(): void {
+    saveProgress({
+      level: this.level,
+      coins: this.round.coins,
+      speedBoostLevelsLeft: this.speedBoostLevelsLeft,
+    });
   }
 
   private startLevel(): void {
-    this.round.start();
+    this.levelConfig = getLevelConfig(this.level);
+    this.round.start(this.levelConfig.duration);
     this.gamePhase.reset();
     this.finishBand.setVisible(false);
     this.setPaused(false);
@@ -178,8 +224,12 @@ export class GameScene extends Phaser.Scene {
     this.hideOverlays();
 
     this.obstacles.reset();
+    this.coins.reset();
+    this.enemies.reset();
     this.player.resetPosition();
     this.consumeSpeedBoostRound();
+    this.gamePhase.beginLevel(this.level, this.round.coins, this.levelConfig.scrollSpeed);
+    this.persistProgress();
     this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
 
     const missing = this.missingLevelTextures();
@@ -199,14 +249,23 @@ export class GameScene extends Phaser.Scene {
   /** Генерирует препятствия и запускает уровень после загрузки его ассетов. */
   private beginLevel(): void {
     const difficulty = this.currentDifficulty();
+    const speed = this.levelSpeed();
     this.obstacles.generateLevel(
       this.level,
-      this.levelSpeed(),
+      speed,
       DIFFICULTY_EXTRA_OBSTACLES[difficulty],
+      this.levelConfig.duration,
     );
+    if (this.gamePhase.number === PHASE_2) {
+      this.obstacles.spawnExtraRows(this.level, speed);
+    }
+    this.coins.generate(this.level, speed, this.levelConfig.duration);
+    this.enemies.generate(this.levelConfig.enemies, speed);
 
     this.tutorialActive = false;
-    if (this.level === TUTORIAL_LEVEL) {
+    if (this.showTutorialOnStart && this.level === TUTORIAL_LEVEL) {
+      // Обучение показываем один раз за забег: при повторе уровня не навязываем.
+      this.showTutorialOnStart = false;
       this.startTutorial();
       return;
     }
@@ -215,12 +274,15 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го, дракон — после 5-го. */
+  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го, дракон — когда нужен. */
   private missingLevelTextures(): Array<[string, string]> {
     const required: Array<[string, string]> = [];
     if (this.level >= 2) required.push(['bad_2', bad2Url]);
     if (this.level >= 3) required.push(['bad_3', bad3Url]);
-    if (this.level > ANGRY_DRAGON_AFTER_LEVEL) {
+    const hasDragonEnemy = this.levelConfig.enemies.some(
+      (enemy) => enemy.type === 'dragon-straight',
+    );
+    if (this.level > ANGRY_DRAGON_AFTER_LEVEL || hasDragonEnemy) {
       required.push([ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl]);
     }
     return required.filter(([key]) => !this.textures.exists(key));
@@ -234,9 +296,9 @@ export class GameScene extends Phaser.Scene {
     return LEVEL_DIFFICULTY_PATTERN[index];
   }
 
-  /** Скорость препятствий с учётом фазы и сложности уровня. */
+  /** Скорость препятствий с учётом фазы; база задаётся конфигом уровня. */
   private levelSpeed(): number {
-    return this.gamePhase.speed * DIFFICULTY_SPEED_MULTIPLIER[this.currentDifficulty()];
+    return this.gamePhase.speed;
   }
 
   /** Одноразовая подсказка после первого столкновения со злым драконом. */
@@ -313,7 +375,20 @@ export class GameScene extends Phaser.Scene {
     this.microPause();
     if (lost) {
       this.isWaitingRetry = true;
-      this.showMessage('Попробовать снова?', 'Нажми Enter');
+      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+    }
+  }
+
+  /** Столкновение с летящим драконом: урон и общая реакция на попадание. */
+  private onEnemyHit(enemy: Phaser.Physics.Arcade.Image): void {
+    this.enemies.remove(enemy);
+    const lost = this.round.registerHit(ENEMY_DRAGON_DAMAGE);
+    this.hud.setLives(this.round.lives);
+
+    this.microPause();
+    if (lost) {
+      this.isWaitingRetry = true;
+      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
     }
   }
 
@@ -337,11 +412,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onFinish(): void {
-    this.round.addCoins(COINS_PER_LEVEL);
+    const reward = this.round.tookDamage ? COINS_PER_LEVEL_DAMAGED : COINS_PER_LEVEL;
+    this.round.addCoins(reward);
     this.hud.setCoins(this.round.coins);
     this.physics.world.pause();
 
-    this.showMessage('С победой, викинг!\nЛетим дальше');
+    this.showMessage('С победой!\nЛетим дальше', `+${reward} монет`);
     this.continueButton.setVisible(true);
     this.exitButton.setVisible(true);
 
@@ -350,6 +426,11 @@ export class GameScene extends Phaser.Scene {
     if (this.level >= ANGRY_DRAGON_AFTER_LEVEL) {
       this.loadAngryDragon();
     }
+
+    // Победа сразу засчитывает следующий уровень в сохранение, чтобы выход
+    // в меню после победы не терял прогресс, даже если не нажать «Продолжить».
+    this.level += 1;
+    this.persistProgress();
   }
 
   /** Фоновая загрузка «злого дракона» после 5-го уровня. */
@@ -375,12 +456,8 @@ export class GameScene extends Phaser.Scene {
     image.src = url;
   }
 
-  /** Возврат в меню с полным сбросом прогресса текущей сессии. */
+  /** Возврат в меню: уровень, монеты и купленное улучшение остаются в сохранении. */
   private exitToMenu(): void {
-    this.level = 1;
-    this.speedBoostLevelsLeft = 0;
-    this.player.setSpeedMultiplier(1);
-    this.round.resetCoins();
     this.scene.start('MenuScene');
   }
 
@@ -413,6 +490,7 @@ export class GameScene extends Phaser.Scene {
     this.speedBoostLevelsLeft = SPEED_BOOST_LEVELS;
     this.applySpeedBoost();
     this.hud.setCoins(this.round.coins);
+    this.persistProgress();
     return true;
   }
 
@@ -457,41 +535,44 @@ export class GameScene extends Phaser.Scene {
   private createMessageShield(): void {
     const { width, height } = this.scale;
 
-    // Щит для сообщений об успехе и провале (увеличен в 2 раза).
+    // Щит для сообщений об успехе и провале (размер подобран под текст).
+    // Оверлей сообщений рисуется поверх препятствий, врагов и монет.
     this.shieldImage = this.add
       .image(width / 2, height / 2 - 30, 'shield')
-      .setScale(1.8)
+      .setScale(1.2)
+      .setDepth(MESSAGE_DEPTH)
       .setVisible(false);
 
     // Текст «будто высеченный на дереве»: тёмно-коричневый с светлой тенью снизу.
     this.messageText = this.add
       .text(width / 2, height / 2 - 30, '', {
         fontFamily: 'Georgia, serif',
-        fontSize: '32px',
+        fontSize: '40px',
         color: '#3d2b1a',
         align: 'center',
       })
       .setOrigin(0.5)
       .setShadow(1, 1, '#9b6500', 0.9, true)
+      .setDepth(MESSAGE_DEPTH)
       .setVisible(false);
 
     this.hintText = this.add
       .text(width / 2, height / 2 + 30, '', {
         fontFamily: 'Georgia, serif',
-        fontSize: '16px',
+        fontSize: '30px',
         color: '#3d2b1a',
       })
       .setOrigin(0.5)
       .setShadow(1, 1, '#9b6500', 0.9, true)
+      .setDepth(MESSAGE_DEPTH)
       .setVisible(false);
 
-    this.continueButton = this.createButton(width / 2, height / 2 + 40, 'Продолжить', () => {
-      this.level += 1;
-      this.startLevel();
-    });
+    this.continueButton = this.createButton(width / 2, height / 2 + 60, 'Продолжить', () =>
+      this.startLevel(),
+    ).setDepth(MESSAGE_DEPTH);
     this.exitButton = this.createButton(width / 2, height / 2 + 100, 'Выйти', () =>
       this.exitToMenu(),
-    );
+    ).setDepth(MESSAGE_DEPTH);
   }
 
   /** Крупная красная надпись «УДАР» на время микро-паузы. */
@@ -502,10 +583,10 @@ export class GameScene extends Phaser.Scene {
         fontFamily: 'Georgia, serif',
         fontSize: '96px',
         fontStyle: 'bold',
-        color: '#ff0000',
+        color: '#310080',
       })
       .setOrigin(0.5)
-      .setDepth(9)
+      .setDepth(7)
       .setVisible(false);
   }
 
@@ -571,9 +652,6 @@ export class GameScene extends Phaser.Scene {
     >;
     this.input.keyboard.on('keydown-ENTER', () => {
       if (!this.round.isFinished) return;
-      if (this.continueButton.visible) {
-        this.level += 1;
-      }
       this.startLevel();
     });
 

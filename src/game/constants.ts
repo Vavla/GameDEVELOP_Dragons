@@ -20,8 +20,11 @@ export const MIN_ROW_FREE_WIDTH = PLAYER_TARGET_WIDTH;
 /** Стартовое количество жизней. */
 export const START_LIVES = 3;
 
-/** Монеты за успешное прохождение уровня. */
+/** Монеты за прохождение уровня без потери жизней. */
 export const COINS_PER_LEVEL = 10;
+
+/** Монеты за прохождение уровня, если жизни были потеряны. */
+export const COINS_PER_LEVEL_DAMAGED = 5;
 
 /** Количество препятствий на первом уровне. */
 export const BASE_OBSTACLES = 10;
@@ -71,6 +74,9 @@ export const OBSTACLE_MAX_X = 900;
 /** Вертикальная позиция заголовка на стартовом экране (пикселей). */
 export const MENU_TITLE_Y = 230;
 
+/** Отступ от заголовка до первой кнопки стартового экрана (пикселей). */
+export const MENU_TITLE_BUTTON_GAP = 20;
+
 /** Отступ между кнопками стартового экрана (пикселей). */
 export const MENU_BUTTON_GAP = 35;
 
@@ -85,6 +91,12 @@ export const ANGRY_DRAGON_DAMAGE = 3;
 
 /** Длительность подсказки о злом драконе (мс). */
 export const ANGRY_DRAGON_HINT_MS = 4000;
+
+/** Целевая ширина летящего дракона-врага на экране (пикселей). */
+export const ENEMY_DRAGON_WIDTH = 180;
+
+/** Сколько жизней отнимает столкновение с летящим драконом. */
+export const ENEMY_DRAGON_DAMAGE = 1;
 
 /** Уровень, с которого включается цикл сложности (после 3-го). */
 export const LEVEL_DIFFICULTY_START = 4;
@@ -110,8 +122,8 @@ export const DIFFICULTY_EXTRA_OBSTACLES: Record<LevelDifficulty, number> = {
 /** Множитель скорости препятствий. */
 export const DIFFICULTY_SPEED_MULTIPLIER: Record<LevelDifficulty, number> = {
   easy: 1,
-  medium: 1.1,
-  hard: 1.25,
+  medium: 1.2,
+  hard: 1.5,
 };
 
 /** Доля скорости мира, с которой движется фон (не зависит от фазы). */
@@ -155,6 +167,12 @@ export const HUD_TOP_Y = 34;
 /** Отступ между группами «уровень», «жизни», «монеты», «меню» (пикселей). */
 export const HUD_ITEM_GAP = 18;
 
+/** Глубина игрового слоя: препятствия, враги и монеты — позади меню и подсказок. */
+export const GAMEPLAY_DEPTH = 1;
+
+/** Глубина оверлея сообщений (щит, текст, кнопки) — выше игрового слоя и HUD. */
+export const MESSAGE_DEPTH = 8;
+
 /** Уровень, на котором показывается обучение. */
 export const TUTORIAL_LEVEL = 1;
 
@@ -176,3 +194,26 @@ export const PHASE_2_MULTIPLIER = 1.2;
  * 3 × 180 = 540 px, а свободного места остаётся 840 − 540 = 300 < 350.
  */
 export const MAX_OBSTACLES_PER_ROW = 2;
+
+/** Уровень, с которого в полёте появляются монеты для сбора. */
+export const COIN_PICKUPS_START_LEVEL = 4;
+
+/** Сколько монет появляется за уровень. */
+export const COIN_PICKUPS_PER_LEVEL = 5;
+
+/** Ключ текстуры монеты. */
+export const COIN_TEXTURE_KEY = 'coin';
+
+/** Размер монеты на экране (пикселей). */
+export const COIN_SIZE = 50;
+
+/** Сколько монет начисляет одна собранная монета. */
+export const COIN_VALUE = 1;
+
+/**
+ * Расстояние между рядами препятствий при данной скорости мира.
+ * Поток должен покрывать раунд и заканчиваться до появления финиша.
+ */
+export function rowSpacingFor(speed: number, duration: number): number {
+  return (speed * (duration - FINISH_QUIET_SECONDS)) / ROWS;
+}

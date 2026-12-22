@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import { HitMask } from './HitMask';
+import { HitMask, masksOverlap } from './HitMask';
 import {
   ANGRY_DRAGON_AFTER_LEVEL,
   ANGRY_DRAGON_TEXTURE_KEY,
   BASE_OBSTACLES,
-  FINISH_QUIET_SECONDS,
+  GAMEPLAY_DEPTH,
   MAX_OBSTACLES_PER_ROW,
   MAX_PLACEMENT_ATTEMPTS,
   MAX_ROW_OCCUPANCY,
@@ -16,6 +16,7 @@ import {
   PHASE_2_MULTIPLIER,
   ROUND_DURATION,
   ROWS,
+  rowSpacingFor,
 } from './constants';
 
 export type ObstacleType = 'bad_1' | 'bad_2' | 'bad_3' | typeof ANGRY_DRAGON_TEXTURE_KEY;
@@ -48,6 +49,8 @@ export class ObstacleField {
   private phase2Spawned = false;
   /** Индекс последнего доступного типа препятствия на текущем уровне. */
   private maxTypeIndex = 0;
+  /** Интервал между рядами (зависит от скорости и длительности уровня). */
+  private rowSpacing = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -55,8 +58,9 @@ export class ObstacleField {
   }
 
   /** Генерирует препятствия уровня: минимум 1 в ряду, остаток распределяется случайно. */
-  generateLevel(level: number, speed: number, extraObstacles = 0): void {
+  generateLevel(level: number, speed: number, extraObstacles = 0, duration = ROUND_DURATION): void {
     this.maxTypeIndex = this.maxTypeIndexForLevel(level);
+    this.rowSpacing = rowSpacingFor(speed, duration);
     const { width } = this.scene.scale;
     const capacity = ROWS * MAX_OBSTACLES_PER_ROW;
     const requested = BASE_OBSTACLES + (level - 1) + extraObstacles;
@@ -64,7 +68,7 @@ export class ObstacleField {
     if (requested > capacity) {
       console.warn(`generateLevel: уровень ${level} ограничен ${capacity} препятствиями.`);
     }
-    const specs = this.buildRowSpecs(count, width, speed);
+    const specs = this.buildRowSpecs(count, width);
     const dragonRows = this.pickDragonRows(specs.length, this.dragonCountForLevel(level));
     specs.forEach((spec, index) =>
       this.spawnRow(spec.y, spec.count, speed, dragonRows.has(index) ? 1 : 0),
@@ -116,7 +120,7 @@ export class ObstacleField {
     if (extra <= 0) return;
 
     this.phase2Spawned = true;
-    const rowSpacing = this.rowSpacing(speed);
+    const rowSpacing = this.rowSpacing;
     // Запоминаем верхнюю границу до спавна: spawnRow обновляет topRowY.
     const startY = this.topRowY;
     for (let i = 0; i < extra; i += MAX_OBSTACLES_PER_ROW) {
@@ -124,13 +128,6 @@ export class ObstacleField {
       const rowIndex = i / MAX_OBSTACLES_PER_ROW;
       this.spawnRow(startY - rowSpacing * (rowIndex + 1), rowCount, speed);
     }
-  }
-
-  /** Ускоряет уже летящие препятствия. */
-  setSpeed(speed: number): void {
-    this.group.getChildren().forEach((child) => {
-      (child as Phaser.Physics.Arcade.Image).setVelocityY(speed);
-    });
   }
 
   /** Удаляет препятствия, улетевшие за нижний край экрана. */
@@ -153,7 +150,7 @@ export class ObstacleField {
     for (const child of this.group.getChildren()) {
       const obstacle = child as Phaser.Physics.Arcade.Image;
       const obstacleMask = this.getMask(obstacle.texture.key);
-      if (this.masksOverlap(player, playerMask, obstacle, obstacleMask)) {
+      if (masksOverlap(player, playerMask, obstacle, obstacleMask)) {
         return obstacle;
       }
     }
@@ -170,58 +167,6 @@ export class ObstacleField {
     return mask;
   }
 
-  /** Пересекаются ли видимые ячейки двух масок в общей области экрана. */
-  private masksOverlap(
-    a: Phaser.GameObjects.Image,
-    aMask: HitMask,
-    b: Phaser.GameObjects.Image,
-    bMask: HitMask,
-  ): boolean {
-    const aLeft = a.x - a.displayWidth / 2;
-    const aTop = a.y - a.displayHeight / 2;
-    const bLeft = b.x - b.displayWidth / 2;
-    const bTop = b.y - b.displayHeight / 2;
-
-    const left = Math.max(aLeft, bLeft);
-    const right = Math.min(aLeft + a.displayWidth, bLeft + b.displayWidth);
-    const top = Math.max(aTop, bTop);
-    const bottom = Math.min(aTop + a.displayHeight, bTop + b.displayHeight);
-    if (left >= right || top >= bottom) {
-      return false;
-    }
-
-    const startColumn = Math.max(
-      0,
-      Math.floor(((left - aLeft) / a.displayWidth) * aMask.columns),
-    );
-    const endColumn = Math.min(
-      aMask.columns,
-      Math.ceil(((right - aLeft) / a.displayWidth) * aMask.columns),
-    );
-    const startRow = Math.max(0, Math.floor(((top - aTop) / a.displayHeight) * aMask.rows));
-    const endRow = Math.min(
-      aMask.rows,
-      Math.ceil(((bottom - aTop) / a.displayHeight) * aMask.rows),
-    );
-
-    for (let row = startRow; row < endRow; row += 1) {
-      for (let column = startColumn; column < endColumn; column += 1) {
-        if (!aMask.isOpaque(column, row)) {
-          continue;
-        }
-
-        const screenX = aLeft + ((column + 0.5) / aMask.columns) * a.displayWidth;
-        const screenY = aTop + ((row + 0.5) / aMask.rows) * a.displayHeight;
-        const bColumn = Math.floor(((screenX - bLeft) / b.displayWidth) * bMask.columns);
-        const bRow = Math.floor(((screenY - bTop) / b.displayHeight) * bMask.rows);
-        if (bMask.isOpaque(bColumn, bRow)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
   /** Убирает конкретное препятствие (например, после столкновения). */
   remove(obstacle: Phaser.Physics.Arcade.Image): void {
     obstacle.destroy();
@@ -235,22 +180,14 @@ export class ObstacleField {
   }
 
   /** Ряды уровня: по 1 препятствию в каждом + остаток, распределённый случайно. */
-  private buildRowSpecs(count: number, width: number, speed: number): RowSpec[] {
-    const rowSpacing = this.rowSpacing(speed);
+  private buildRowSpecs(count: number, width: number): RowSpec[] {
+    const rowSpacing = this.rowSpacing;
     const specs: RowSpec[] = [];
     for (let r = 0; r < ROWS; r++) {
       specs.push({ y: -rowSpacing * (r + 1) - OBSTACLE_SIZE * 2, count: 1 });
     }
     this.distributeRemaining(count - ROWS, specs, width);
     return specs;
-  }
-
-  /**
-   * Расстояние между рядами. Считается от фактической скорости, чтобы поток
-   * препятствий покрывал раунд и заканчивался до появления финиша.
-   */
-  private rowSpacing(speed: number): number {
-    return (speed * (ROUND_DURATION - FINISH_QUIET_SECONDS)) / ROWS;
   }
 
   /** Раскидывает оставшиеся препятствия по рядам в пределах лимитов ширины ряда. */
@@ -292,6 +229,7 @@ export class ObstacleField {
       // Вписываем кристалл в габарит OBSTACLE_DIAMETER, сохраняя пропорции картинки.
       obstacle.setScale(OBSTACLE_DIAMETER / Math.max(obstacle.width, obstacle.height));
       obstacle.setVelocityY(speed);
+      obstacle.setDepth(GAMEPLAY_DEPTH);
     });
   }
 

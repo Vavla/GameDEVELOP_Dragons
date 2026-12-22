@@ -6,7 +6,6 @@ import {
   HUD_ITEM_GAP,
   HUD_MARGIN,
   HUD_TOP_Y,
-  ROUND_DURATION,
 } from './constants';
 
 /** Глубина отрисовки HUD: всегда поверх препятствий и фона. */
@@ -180,8 +179,8 @@ export class Hud {
   }
 
   /** Ежекадровое обновление таймера и фазы. */
-  updateTimer(elapsed: number, phase: number): void {
-    this.timerText.setText(`До финиша: ${Math.max(0, ROUND_DURATION - Math.floor(elapsed))}`);
+  updateTimer(elapsed: number, phase: number, duration: number): void {
+    this.timerText.setText(`До финиша: ${Math.max(0, duration - Math.floor(elapsed))}`);
     this.phaseText.setText(`Фаза ${phase}`);
   }
 

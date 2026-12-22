@@ -9,13 +9,21 @@ export type RoundEvent = 'finishShown' | 'won' | null;
  */
 export class Round {
   private livesLeft = START_LIVES;
+  private livesLost = 0;
   private coinCount = 0;
   private secondsPassed = 0;
   private finished = false;
   private finishShown = false;
+  /** Длительность текущего раунда (секунд); задаётся конфигом уровня. */
+  private roundDuration = ROUND_DURATION;
 
   get lives(): number {
     return this.livesLeft;
+  }
+
+  /** Были ли потеряны жизни в текущем раунде (для награды за уровень). */
+  get tookDamage(): boolean {
+    return this.livesLost > 0;
   }
 
   get coins(): number {
@@ -26,22 +34,24 @@ export class Round {
     return this.secondsPassed;
   }
 
+  /** Длительность текущего раунда в секундах. */
+  get duration(): number {
+    return this.roundDuration;
+  }
+
   /** Раунд окончен (победа или проигрыш) — кадры игры не выполняются. */
   get isFinished(): boolean {
     return this.finished;
   }
 
   /** Начинает новый раунд: жизни и время сбрасываются, монеты сохраняются. */
-  start(): void {
+  start(duration = ROUND_DURATION): void {
     this.livesLeft = START_LIVES;
+    this.livesLost = 0;
     this.secondsPassed = 0;
     this.finished = false;
     this.finishShown = false;
-  }
-
-  /** Полный сброс монет (выход из игры в меню). */
-  resetCoins(): void {
-    this.coinCount = 0;
+    this.roundDuration = duration;
   }
 
   addCoins(count: number): void {
@@ -67,7 +77,7 @@ export class Round {
     }
     this.secondsPassed += seconds;
 
-    if (!this.finishShown && this.secondsPassed >= ROUND_DURATION) {
+    if (!this.finishShown && this.secondsPassed >= this.roundDuration) {
       this.finishShown = true;
     }
     if (this.finishShown && playerTop <= FINISH_Y) {
@@ -82,7 +92,9 @@ export class Round {
    * Урон может быть больше одного (например, злой дракон отнимает 3 жизни).
    */
   registerHit(damage = 1): boolean {
-    this.livesLeft = Math.max(0, this.livesLeft - damage);
+    const lost = Math.min(damage, this.livesLeft);
+    this.livesLeft -= lost;
+    this.livesLost += lost;
     if (this.livesLeft > 0) {
       return false;
     }

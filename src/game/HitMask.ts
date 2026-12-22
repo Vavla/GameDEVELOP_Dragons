@@ -50,3 +50,59 @@ export class HitMask {
     return this.cells[row * this.columns + column] === 1;
   }
 }
+
+/**
+ * Пересекаются ли видимые ячейки двух масок в общей области экрана.
+ * Сначала сравниваются прямоугольники, затем — только их общая область.
+ * Подход не зависит от формы спрайта: подходит и кристаллу, и дракону.
+ */
+export function masksOverlap(
+  a: Phaser.GameObjects.Image,
+  aMask: HitMask,
+  b: Phaser.GameObjects.Image,
+  bMask: HitMask,
+): boolean {
+  const aLeft = a.x - a.displayWidth / 2;
+  const aTop = a.y - a.displayHeight / 2;
+  const bLeft = b.x - b.displayWidth / 2;
+  const bTop = b.y - b.displayHeight / 2;
+
+  const left = Math.max(aLeft, bLeft);
+  const right = Math.min(aLeft + a.displayWidth, bLeft + b.displayWidth);
+  const top = Math.max(aTop, bTop);
+  const bottom = Math.min(aTop + a.displayHeight, bTop + b.displayHeight);
+  if (left >= right || top >= bottom) {
+    return false;
+  }
+
+  const startColumn = Math.max(
+    0,
+    Math.floor(((left - aLeft) / a.displayWidth) * aMask.columns),
+  );
+  const endColumn = Math.min(
+    aMask.columns,
+    Math.ceil(((right - aLeft) / a.displayWidth) * aMask.columns),
+  );
+  const startRow = Math.max(0, Math.floor(((top - aTop) / a.displayHeight) * aMask.rows));
+  const endRow = Math.min(
+    aMask.rows,
+    Math.ceil(((bottom - aTop) / a.displayHeight) * aMask.rows),
+  );
+
+  for (let row = startRow; row < endRow; row += 1) {
+    for (let column = startColumn; column < endColumn; column += 1) {
+      if (!aMask.isOpaque(column, row)) {
+        continue;
+      }
+
+      const screenX = aLeft + ((column + 0.5) / aMask.columns) * a.displayWidth;
+      const screenY = aTop + ((row + 0.5) / aMask.rows) * a.displayHeight;
+      const bColumn = Math.floor(((screenX - bLeft) / b.displayWidth) * bMask.columns);
+      const bRow = Math.floor(((screenY - bTop) / b.displayHeight) * bMask.rows);
+      if (bMask.isOpaque(bColumn, bRow)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}

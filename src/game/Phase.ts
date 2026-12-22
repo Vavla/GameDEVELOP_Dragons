@@ -6,15 +6,26 @@ export const PHASE_1 = 1;
 /** Номер второй фазы. */
 export const PHASE_2 = 2;
 
+/** Длина цикла уровней, в котором есть слоты второй фазы. */
+const CYCLE_LENGTH = 5;
+
+/** Номера раундов внутри пятёрки, где запланирована вторая фаза. */
+const PHASE_2_SLOTS: readonly number[] = [3, 4];
+
 /**
- * Подсистема фаз игры: хранит текущую фазу, вычисляет её по количеству монет
- * и сообщает о смене фазы. Что делать при смене (ускорить препятствия,
- * добавить ряды) — решает вызывающая сторона.
+ * Подсистема фаз игры. Вторая фаза запланирована на 3-й и 4-й раунды каждой
+ * пятёрки, но включается только при наличии PHASE_2_COINS монет. Если монет
+ * не хватило, фаза откладывается и включается на первом следующем уровне,
+ * где монет достаточно.
  */
 export class Phase {
   private current = PHASE_1;
+  /** Фаза 2 была назначена, но монет не хватило — ждём накопления. */
+  private pending = false;
+  /** Базовая скорость мира; задаётся конфигом уровня. */
+  private baseSpeed = SCROLL_SPEED;
 
-  /** Сбрасывает фазу к началу уровня. */
+  /** Сбрасывает активную фазу к началу уровня. Отложенная фаза сохраняется. */
   reset(): void {
     this.current = PHASE_1;
   }
@@ -26,19 +37,25 @@ export class Phase {
 
   /** Скорость мира, соответствующая текущей фазе. */
   get speed(): number {
-    return this.current === PHASE_2 ? SCROLL_SPEED * PHASE_2_MULTIPLIER : SCROLL_SPEED;
+    return this.current === PHASE_2 ? this.baseSpeed * PHASE_2_MULTIPLIER : this.baseSpeed;
   }
 
   /**
-   * Синхронизирует фазу с накопленными монетами.
-   * Возвращает true, если фаза сменилась (вход во вторую фазу).
+   * Определяет фазу на старте уровня. Возвращает true, если уровень идёт
+   * во второй фазе.
    */
-  syncWithCoins(coins: number): boolean {
-    const next = coins < PHASE_2_COINS ? PHASE_1 : PHASE_2;
-    if (next === this.current) {
+  beginLevel(level: number, coins: number, baseSpeed = SCROLL_SPEED): boolean {
+    this.current = PHASE_1;
+    this.baseSpeed = baseSpeed;
+    const slot = ((level - 1) % CYCLE_LENGTH) + 1;
+    if (PHASE_2_SLOTS.includes(slot)) {
+      this.pending = true;
+    }
+    if (!this.pending || coins < PHASE_2_COINS) {
       return false;
     }
-    this.current = next;
+    this.pending = false;
+    this.current = PHASE_2;
     return true;
   }
 }
