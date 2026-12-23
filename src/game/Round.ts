@@ -11,6 +11,8 @@ export class Round {
   private livesLeft = START_LIVES;
   private livesLost = 0;
   private coinCount = 0;
+  /** Монеты, подобранные в текущем раунде; в кошелёк попадут только после победы. */
+  private pendingCoins = 0;
   private secondsPassed = 0;
   private finished = false;
   private finishShown = false;
@@ -26,8 +28,14 @@ export class Round {
     return this.livesLost > 0;
   }
 
+  /** Кошелёк: монеты за пройденные уровни (доступны для трат и сохраняются). */
   get coins(): number {
     return this.coinCount;
+  }
+
+  /** Кошелёк плюс подобранное в текущем раунде — для показа в HUD. */
+  get totalCoins(): number {
+    return this.coinCount + this.pendingCoins;
   }
 
   get elapsed(): number {
@@ -44,7 +52,7 @@ export class Round {
     return this.finished;
   }
 
-  /** Начинает новый раунд: жизни и время сбрасываются, монеты сохраняются. */
+  /** Начинает новый раунд: жизни и время сбрасываются, кошелёк сохраняется. */
   start(duration = ROUND_DURATION): void {
     this.livesLeft = START_LIVES;
     this.livesLost = 0;
@@ -52,10 +60,29 @@ export class Round {
     this.finished = false;
     this.finishShown = false;
     this.roundDuration = duration;
+    // Несобранные монеты прошлого захода не переносятся.
+    this.pendingCoins = 0;
   }
 
+  /** Начисляет монеты сразу в кошелёк (награда за пройденный уровень). */
   addCoins(count: number): void {
     this.coinCount += count;
+  }
+
+  /** Добавляет монеты, подобранные в полёте; в кошелёк попадут после победы. */
+  addPendingCoins(count: number): void {
+    this.pendingCoins += count;
+  }
+
+  /** Зачисляет подобранные за раунд монеты в кошелёк (после победы). */
+  commitPendingCoins(): void {
+    this.coinCount += this.pendingCoins;
+    this.pendingCoins = 0;
+  }
+
+  /** Отбрасывает подобранные за раунд монеты (заход не пройден). */
+  discardPendingCoins(): void {
+    this.pendingCoins = 0;
   }
 
   /** Списывает монеты за покупку. Возвращает false, если монет не хватает. */

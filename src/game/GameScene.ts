@@ -7,34 +7,41 @@ import backgroundUrl from './pictures/fon1.png';
 import bad2Url from './pictures/bad_2.png';
 import bad3Url from './pictures/bad_3.png';
 import coinUrl from './pictures/one_money.png';
+import fireUrl from './pictures/fire.png';
 import { BackgroundLayer } from './BackgroundLayer';
 import { CoinField } from './CoinField';
 import { EnemyField } from './EnemyField';
+import { FireField } from './FireField';
 import { Hud } from './Hud';
 import { ObstacleField } from './ObstacleField';
 import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
+import { Shield } from './Shield';
 import { Tutorial } from './Tutorial';
 import { getLevelConfig } from './levels';
 import type { LevelConfig } from './levels';
 import { loadProgress, saveProgress } from './progress';
 import {
-  ANGRY_DRAGON_AFTER_LEVEL,
-  ANGRY_DRAGON_DAMAGE,
-  ANGRY_DRAGON_HINT_MS,
   ANGRY_DRAGON_TEXTURE_KEY,
   COIN_TEXTURE_KEY,
   COIN_VALUE,
   COINS_PER_LEVEL,
   COINS_PER_LEVEL_DAMAGED,
   DIFFICULTY_EXTRA_OBSTACLES,
+  ENEMY_BREATH_DAMAGE,
   ENEMY_DRAGON_DAMAGE,
   FINISH_Y,
+  FIRE_PRICE,
+  FIRE_SHOTS,
+  FIRE_TEXTURE_KEY,
   HIT_FREEZE_MS,
   LEVEL_DIFFICULTY_PATTERN,
   LEVEL_DIFFICULTY_START,
+  LEVEL_HUBS,
   MESSAGE_DEPTH,
+  SHIELD_HITS,
+  SHIELD_PRICE,
   SPEED_BOOST_LEVELS,
   SPEED_BOOST_MULTIPLIER,
   SPEED_BOOST_PRICE,
@@ -59,6 +66,8 @@ export class GameScene extends Phaser.Scene {
   private obstacles!: ObstacleField;
   private coins!: CoinField;
   private enemies!: EnemyField;
+  private fire!: FireField;
+  private shield!: Shield;
   private round!: Round;
   private gamePhase!: Phase;
   private player!: Player;
@@ -82,11 +91,14 @@ export class GameScene extends Phaser.Scene {
   private showTutorialOnStart = true;
   private isWaitingRetry = false;
   private isFrozen = false;
-  private angryDragonHintShown = false;
   /** Сколько раундов ещё действует купленное ускорение дракона. */
   private speedBoostLevelsLeft = 0;
-  /** Ключи текстур, которые уже запрошены в фоне (чтобы не грузить дважды). */
-  private readonly requestedTextures = new Set<string>();
+  /** Сколько попаданий ещё выдержит купленный щит. */
+  private shieldHitsLeft = 0;
+  /** Сколько купленных снарядов огня осталось. */
+  private fireShotsLeft = 0;
+  /** Просмотрена ли вступительная сцена (переносится в сохранение). */
+  private introSeen = false;
 
   constructor() {
     super('GameScene');
@@ -103,19 +115,24 @@ export class GameScene extends Phaser.Scene {
     if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
     if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
     if (!this.textures.exists(COIN_TEXTURE_KEY)) this.load.image(COIN_TEXTURE_KEY, coinUrl);
+    if (!this.textures.exists(FIRE_TEXTURE_KEY)) this.load.image(FIRE_TEXTURE_KEY, fireUrl);
   }
 
   create(): void {
-    this.angryDragonHintShown = false;
     const progress = loadProgress();
     this.level = progress.level;
     this.speedBoostLevelsLeft = progress.speedBoostLevelsLeft;
+    this.shieldHitsLeft = progress.shieldHitsLeft;
+    this.fireShotsLeft = progress.fireShotsLeft;
+    this.introSeen = progress.introSeen;
     this.cameras.main.setBackgroundColor('#1e3a8a');
 
     this.background = new BackgroundLayer(this);
     this.obstacles = new ObstacleField(this);
     this.coins = new CoinField(this);
     this.enemies = new EnemyField(this);
+    this.fire = new FireField(this);
+    this.shield = new Shield(this);
     this.round = new Round();
     this.round.addCoins(progress.coins);
     this.gamePhase = new Phase();
@@ -127,6 +144,7 @@ export class GameScene extends Phaser.Scene {
       onMenuClose: () => this.handleMenuClose(),
       onExit: () => this.exitToMenu(),
       onShop: () => this.openShop(),
+      onHubClose: () => this.finishHub(),
     });
     this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
     this.events.on(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
@@ -143,6 +161,7 @@ export class GameScene extends Phaser.Scene {
       this.isFrozen ||
       this.round.isFinished ||
       this.hud.isMenuOpen ||
+      this.hud.isHubOpen ||
       this.tutorialActive
     ) {
       return;
@@ -153,7 +172,35 @@ export class GameScene extends Phaser.Scene {
     this.background.update(seconds);
     this.obstacles.update();
     this.coins.update();
-    this.enemies.update(this.round.elapsed, this.round.duration);
+    // Враги выходят напротив дракона игрока (рисуются поверх препятствий и игрока).
+    this.enemies.update(this.round.elapsed, this.round.duration, this.player.image.x);
+    // Вражеский огонь гаснет о препятствие, разрушая и его, и сам снаряд.
+    this.enemies.removeBreathsWhere((breath) => this.obstacles.hitByProjectile(breath));
+
+    this.fire.update();
+    // Огонь бьёт и по врагам, и по препятствиям: снаряд исчезает при попадании.
+    this.fire.hitTargets([this.enemies, this.obstacles]);
+
+    // Щит держится перед драконом; включается/выключается клавишей R (registerKeys).
+    this.shield.follow(this.player.image.x, this.player.top);
+    // Щит: коснувшиеся препятствия не наносят урон, враги — вдвое меньше.
+    // Каждое принятое попадание тратит прочность щита.
+    if (this.shield.isActive) {
+      const blocked = this.obstacles.clearCovered((obstacle) => this.shield.covers(obstacle));
+      if (blocked > 0) {
+        this.consumeShieldHits(blocked);
+      }
+      const shieldedEnemy = this.enemies.takeCovered((enemy) => this.shield.covers(enemy));
+      if (shieldedEnemy) {
+        this.onEnemyHit(shieldedEnemy, ENEMY_DRAGON_DAMAGE / 2);
+        this.consumeShieldHits(1);
+      }
+      // Дыхание врагов щит тоже сдерживает: снаряд гаснет, прочность тратится.
+      const blockedBreath = this.enemies.clearCoveredBreath((breath) => this.shield.covers(breath));
+      if (blockedBreath > 0) {
+        this.consumeShieldHits(blockedBreath);
+      }
+    }
 
     const hit = this.obstacles.hitPlayer(this.player.image);
     if (hit) {
@@ -163,6 +210,11 @@ export class GameScene extends Phaser.Scene {
     const enemyHit = this.enemies.hitPlayer(this.player.image);
     if (enemyHit) {
       this.onEnemyHit(enemyHit);
+    }
+
+    // Вражеское дыхание: попадание сразу отнимает несколько жизней.
+    if (this.enemies.breathHitPlayer(this.player.image)) {
+      this.onBreathHit();
     }
 
     this.collectCoins();
@@ -194,14 +246,64 @@ export class GameScene extends Phaser.Scene {
     this.setPaused(!this.isPaused);
   }
 
-  /** Собирает монеты, пересечённые драконом, и сразу сохраняет прогресс. */
+  /**
+   * Собирает монеты, пересечённые драконом. Они копятся в раунде и попадут
+   * в кошелёк только после победы — за непройденный заход не сохраняются.
+   */
   private collectCoins(): void {
     const collected = this.coins.collect(this.player.image);
     if (collected === 0) return;
 
-    this.round.addCoins(collected * COIN_VALUE);
-    this.hud.setCoins(this.round.coins);
+    this.round.addPendingCoins(collected * COIN_VALUE);
+    this.hud.setCoins(this.round.totalCoins);
+  }
+
+  /** Выстрел «дыханием дракона» по кнопке Q — тратит один купленный снаряд. */
+  private tryFire(): void {
+    if (!this.isGameplayActive()) return;
+    // Пока поднят щит, дышать огнём нельзя.
+    if (this.shield.isActive) return;
+    if (this.fireShotsLeft <= 0) return;
+    if (!this.fire.spawn(this.player.image.x, this.player.top)) return;
+
+    this.fireShotsLeft -= 1;
+    this.refreshInventory();
     this.persistProgress();
+  }
+
+  /** Включает/выключает щит по клавише R (только если щит ещё цел). */
+  private toggleShield(): void {
+    if (!this.isGameplayActive() || this.shieldHitsLeft <= 0) {
+      return;
+    }
+    this.shield.toggle();
+  }
+
+  /** Идёт ли активная игра (не пауза, не обучение, не конец раунда, меню закрыто). */
+  private isGameplayActive(): boolean {
+    return (
+      !this.isPaused &&
+      !this.isFrozen &&
+      !this.round.isFinished &&
+      !this.hud.isMenuOpen &&
+      !this.hud.isHubOpen &&
+      !this.tutorialActive
+    );
+  }
+
+  /** Тратит прочность щита на принятые попадания; когда она кончилась — гасит щит. */
+  private consumeShieldHits(hits: number): void {
+    this.shieldHitsLeft = Math.max(0, this.shieldHitsLeft - hits);
+    if (this.shieldHitsLeft === 0) {
+      this.shield.deactivate();
+    }
+    this.refreshInventory();
+    this.persistProgress();
+  }
+
+  /** Обновляет список остатков снаряжения в HUD. */
+  private refreshInventory(): void {
+    this.hud.setInventory(this.speedBoostLevelsLeft, this.shieldHitsLeft, this.fireShotsLeft);
   }
 
   /** Пишет уровень, монеты и остаток купленного улучшения в localStorage. */
@@ -210,6 +312,9 @@ export class GameScene extends Phaser.Scene {
       level: this.level,
       coins: this.round.coins,
       speedBoostLevelsLeft: this.speedBoostLevelsLeft,
+      shieldHitsLeft: this.shieldHitsLeft,
+      fireShotsLeft: this.fireShotsLeft,
+      introSeen: this.introSeen,
     });
   }
 
@@ -226,11 +331,19 @@ export class GameScene extends Phaser.Scene {
     this.obstacles.reset();
     this.coins.reset();
     this.enemies.reset();
+    this.fire.reset();
+    this.shield.reset();
     this.player.resetPosition();
     this.consumeSpeedBoostRound();
     this.gamePhase.beginLevel(this.level, this.round.coins, this.levelConfig.scrollSpeed);
     this.persistProgress();
-    this.hud.refresh(this.level, this.round.lives, this.round.coins, this.gamePhase.number);
+    this.hud.refresh(this.level, this.round.lives, this.round.totalCoins, this.gamePhase.number);
+    this.refreshInventory();
+
+    // Подсказку об управлении показываем только в раунде обучения.
+    if (this.level > TUTORIAL_LEVEL) {
+      this.hud.hideHint();
+    }
 
     const missing = this.missingLevelTextures();
     if (missing.length === 0) {
@@ -269,6 +382,13 @@ export class GameScene extends Phaser.Scene {
       this.startTutorial();
       return;
     }
+    // Хаб уровня (памятка об уроне, врагах или снаряжении) замирает мир.
+    const hub = LEVEL_HUBS[this.level];
+    if (hub) {
+      this.physics.world.pause();
+      this.hud.showHub(hub.title, hub.text);
+      return;
+    }
     if (!this.isPaused && !this.hud.isMenuOpen) {
       this.physics.world.resume();
     }
@@ -282,7 +402,7 @@ export class GameScene extends Phaser.Scene {
     const hasDragonEnemy = this.levelConfig.enemies.some(
       (enemy) => enemy.type === 'dragon-straight',
     );
-    if (this.level > ANGRY_DRAGON_AFTER_LEVEL || hasDragonEnemy) {
+    if (hasDragonEnemy) {
       required.push([ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl]);
     }
     return required.filter(([key]) => !this.textures.exists(key));
@@ -301,34 +421,6 @@ export class GameScene extends Phaser.Scene {
     return this.gamePhase.speed;
   }
 
-  /** Одноразовая подсказка после первого столкновения со злым драконом. */
-  private showAngryDragonHint(): void {
-    const hint = this.add
-      .text(
-        this.scale.width / 2,
-        this.scale.height - 110,
-        `Злой дракон отнимает сразу ${ANGRY_DRAGON_DAMAGE} жизни!`,
-        {
-          fontFamily: 'system-ui, sans-serif',
-          fontSize: '20px',
-          color: '#fca5a5',
-          align: 'center',
-          wordWrap: { width: this.scale.width - 80 },
-        },
-      )
-      .setOrigin(0.5)
-      .setDepth(15)
-      .setShadow(2, 2, '#000000', 0.8, true);
-
-    this.tweens.add({
-      targets: hint,
-      alpha: 0,
-      delay: ANGRY_DRAGON_HINT_MS,
-      duration: 600,
-      onComplete: () => hint.destroy(),
-    });
-  }
-
   /** Первый уровень начинается с обучения: стрелки движения и правила. */
   private startTutorial(): void {
     this.tutorialActive = true;
@@ -339,6 +431,13 @@ export class GameScene extends Phaser.Scene {
   /** Обучение завершено — возвращаем управление и движение мира. */
   private finishTutorial(): void {
     this.tutorialActive = false;
+    if (!this.round.isFinished && !this.isPaused && !this.isFrozen && !this.hud.isMenuOpen) {
+      this.physics.world.resume();
+    }
+  }
+
+  /** Хаб закрыт — возвращаем движение мира. */
+  private finishHub(): void {
     if (!this.round.isFinished && !this.isPaused && !this.isFrozen && !this.hud.isMenuOpen) {
       this.physics.world.resume();
     }
@@ -361,35 +460,48 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onObstacleHit(obstacle: Phaser.Physics.Arcade.Image): void {
-    const isAngryDragon = obstacle.texture.key === ANGRY_DRAGON_TEXTURE_KEY;
-
     this.obstacles.remove(obstacle);
-    const lost = this.round.registerHit(isAngryDragon ? ANGRY_DRAGON_DAMAGE : 1);
+    const lost = this.round.registerHit(1);
     this.hud.setLives(this.round.lives);
-
-    if (isAngryDragon && !this.angryDragonHintShown) {
-      this.angryDragonHintShown = true;
-      this.showAngryDragonHint();
-    }
 
     this.microPause();
     if (lost) {
-      this.isWaitingRetry = true;
-      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+      this.onRoundLost();
     }
   }
 
   /** Столкновение с летящим драконом: урон и общая реакция на попадание. */
-  private onEnemyHit(enemy: Phaser.Physics.Arcade.Image): void {
+  private onEnemyHit(enemy: Phaser.Physics.Arcade.Image, damage = ENEMY_DRAGON_DAMAGE): void {
     this.enemies.remove(enemy);
-    const lost = this.round.registerHit(ENEMY_DRAGON_DAMAGE);
+    const lost = this.round.registerHit(damage);
     this.hud.setLives(this.round.lives);
 
     this.microPause();
     if (lost) {
-      this.isWaitingRetry = true;
-      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+      this.onRoundLost();
     }
+  }
+
+  /** Попадание вражеского дыхания: крупный урон и общая реакция на удар. */
+  private onBreathHit(): void {
+    const lost = this.round.registerHit(ENEMY_BREATH_DAMAGE);
+    this.hud.setLives(this.round.lives);
+
+    this.microPause();
+    if (lost) {
+      this.onRoundLost();
+    }
+  }
+
+  /**
+   * Заход проигран: подобранные за раунд монеты отбрасываются — они не
+   * зачисляются в кошелёк и не сохраняются.
+   */
+  private onRoundLost(): void {
+    this.round.discardPendingCoins();
+    this.hud.setCoins(this.round.totalCoins);
+    this.isWaitingRetry = true;
+    this.showMessage('Попробовать\nснова?', 'Нажми Enter');
   }
 
   /** Микро-пауза после удара: мир замирает, крупно показывается «УДАР». */
@@ -412,48 +524,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onFinish(): void {
+    // Уровень пройден — подобранные за раунд монеты зачисляются в кошелёк.
+    this.round.commitPendingCoins();
     const reward = this.round.tookDamage ? COINS_PER_LEVEL_DAMAGED : COINS_PER_LEVEL;
     this.round.addCoins(reward);
-    this.hud.setCoins(this.round.coins);
+    this.hud.setCoins(this.round.totalCoins);
     this.physics.world.pause();
 
     this.showMessage('С победой!\nЛетим дальше', `+${reward} монет`);
     this.continueButton.setVisible(true);
     this.exitButton.setVisible(true);
 
-    // После 5-го уровня заранее подгружаем «злого дракона», пока игрок
-    // читает сообщение о победе. Загрузка фоновая и не блокирует сцену.
-    if (this.level >= ANGRY_DRAGON_AFTER_LEVEL) {
-      this.loadAngryDragon();
-    }
-
     // Победа сразу засчитывает следующий уровень в сохранение, чтобы выход
     // в меню после победы не терял прогресс, даже если не нажать «Продолжить».
     this.level += 1;
     this.persistProgress();
-  }
-
-  /** Фоновая загрузка «злого дракона» после 5-го уровня. */
-  private loadAngryDragon(): void {
-    this.loadTextureInBackground(ANGRY_DRAGON_TEXTURE_KEY, angryDragonUrl);
-  }
-
-  /** Кладёт текстуру в общий кеш, не блокируя сцену. */
-  private loadTextureInBackground(key: string, url: string): void {
-    if (this.textures.exists(key) || this.requestedTextures.has(key)) return;
-
-    this.requestedTextures.add(key);
-    const image = new Image();
-    image.onload = () => {
-      if (!this.textures.exists(key)) {
-        this.textures.addImage(key, image);
-      }
-    };
-    image.onerror = () => {
-      this.requestedTextures.delete(key);
-      console.warn(`Не удалось загрузить текстуру «${key}».`);
-    };
-    image.src = url;
   }
 
   /** Возврат в меню: уровень, монеты и купленное улучшение остаются в сохранении. */
@@ -480,7 +565,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Покупка «Ускорение 1,5x» в магазине «Гнездо».
+   * Покупка «Ускорение 1,5x» в «Драконьей лавке».
    * Возвращает false, если монет не хватает.
    */
   private buySpeedBoost(): boolean {
@@ -489,7 +574,32 @@ export class GameScene extends Phaser.Scene {
     }
     this.speedBoostLevelsLeft = SPEED_BOOST_LEVELS;
     this.applySpeedBoost();
-    this.hud.setCoins(this.round.coins);
+    this.hud.setCoins(this.round.totalCoins);
+    this.refreshInventory();
+    this.persistProgress();
+    return true;
+  }
+
+  /** Покупка щита: добавляет прочность. Возвращает false, если монет не хватает. */
+  private buyShield(): boolean {
+    if (!this.round.spendCoins(SHIELD_PRICE)) {
+      return false;
+    }
+    this.shieldHitsLeft += SHIELD_HITS;
+    this.hud.setCoins(this.round.totalCoins);
+    this.refreshInventory();
+    this.persistProgress();
+    return true;
+  }
+
+  /** Покупка огня: добавляет снаряды. Возвращает false, если монет не хватает. */
+  private buyFire(): boolean {
+    if (!this.round.spendCoins(FIRE_PRICE)) {
+      return false;
+    }
+    this.fireShotsLeft += FIRE_SHOTS;
+    this.hud.setCoins(this.round.totalCoins);
+    this.refreshInventory();
     this.persistProgress();
     return true;
   }
@@ -512,7 +622,10 @@ export class GameScene extends Phaser.Scene {
   private openShop(): void {
     this.scene.launch('ShopScene', {
       coins: this.round.coins,
+      level: this.level,
       onBuySpeedBoost: () => this.buySpeedBoost(),
+      onBuyShield: () => this.buyShield(),
+      onBuyFire: () => this.buyFire(),
     });
     this.scene.pause();
   }
@@ -650,6 +763,16 @@ export class GameScene extends Phaser.Scene {
       'W' | 'A' | 'S' | 'D',
       Phaser.Input.Keyboard.Key
     >;
+    // Огонь (Q) и щит (R) работают во время активной игры. Автоповтор при
+    // удержании клавиши игнорируем, чтобы выстрел/щит не срабатывали подряд.
+    this.input.keyboard.on('keydown-Q', (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      this.tryFire();
+    });
+    this.input.keyboard.on('keydown-R', (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      this.toggleShield();
+    });
     this.input.keyboard.on('keydown-ENTER', () => {
       if (!this.round.isFinished) return;
       this.startLevel();
