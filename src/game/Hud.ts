@@ -30,6 +30,8 @@ export interface HudCallbacks {
   onMenuClose: () => void;
   onExit: () => void;
   onShop: () => void;
+  /** Обучающий хаб закрыт — сцена возвращает движение мира. */
+  onHubClose: () => void;
 }
 
 /**
@@ -48,7 +50,11 @@ export class Hud {
   private readonly coinsText: Phaser.GameObjects.Text;
   private readonly menuIcon: Phaser.GameObjects.Image;
   private readonly menuPopup: Phaser.GameObjects.Container;
-  private readonly rulesPopup: Phaser.GameObjects.Container;
+  private readonly overlay: Phaser.GameObjects.Container;
+  private readonly overlayTitle: Phaser.GameObjects.Text;
+  private readonly overlayBody: Phaser.GameObjects.Text;
+  /** Чем открыт оверлей: вкладкой «Правила» из меню или хабом из игры. */
+  private overlayMode: 'rules' | 'hub' | null = null;
   private readonly hintText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly phaseText: Phaser.GameObjects.Text;
@@ -117,7 +123,10 @@ export class Hud {
     this.menuIcon.on('pointerdown', () => this.toggleMenu());
 
     this.menuPopup = this.createMenuPopup(scene);
-    this.rulesPopup = this.createRulesPopup(scene);
+    const overlay = this.createOverlay(scene);
+    this.overlay = overlay.container;
+    this.overlayTitle = overlay.title;
+    this.overlayBody = overlay.body;
 
     this.timerText = scene.add
       .text(width - HUD_MARGIN, height - 44, '', {
@@ -169,6 +178,16 @@ export class Hud {
     return this.menuPopup.visible;
   }
 
+  /** Открыт ли обучающий хаб (мир замирает, пока игрок читает памятку). */
+  get isHubOpen(): boolean {
+    return this.overlayMode === 'hub';
+  }
+
+  /** Показывает обучающий хаб: заголовок и текст памятки. */
+  showHub(title: string, text: string): void {
+    this.showOverlay(title, text, 'hub');
+  }
+
   openMenu(): void {
     if (this.menuPopup.visible) return;
     this.menuPopup.setVisible(true);
@@ -177,7 +196,7 @@ export class Hud {
 
   closeMenu(): void {
     if (!this.menuPopup.visible) return;
-    this.closeRules();
+    this.closeOverlay();
     this.menuPopup.setVisible(false);
     this.callbacks.onMenuClose();
   }
@@ -299,7 +318,7 @@ export class Hud {
       centerX,
       centerY + 18,
       'Правила',
-      () => this.openRules(),
+      () => this.showOverlay('Правила', RULES_TEXT, 'rules'),
     );
     const exitButton = this.createPopupButton(
       scene,
@@ -316,16 +335,20 @@ export class Hud {
   }
 
   /**
-   * Оверлей «Правила»: перечень клавиш управления и краткие правила игры.
-   * Открывается поверх мини-меню, поэтому игра остаётся на паузе.
+   * Общий оверлей с заголовком, текстом и кнопкой «Закрыть». Используется и для
+   * вкладки «Правила», и для обучающих хабов — без дублирования разметки.
    */
-  private createRulesPopup(scene: Phaser.Scene): Phaser.GameObjects.Container {
+  private createOverlay(scene: Phaser.Scene): {
+    container: Phaser.GameObjects.Container;
+    title: Phaser.GameObjects.Text;
+    body: Phaser.GameObjects.Text;
+  } {
     const { width, height } = scene.scale;
 
     const dim = scene.add
       .rectangle(width / 2, height / 2, width, height, 0x000000, 0.55)
       .setInteractive();
-    dim.on('pointerdown', () => this.closeRules());
+    dim.on('pointerdown', () => this.closeOverlay());
 
     const panel = scene.add
       .rectangle(width / 2, height / 2, RULES_PANEL_WIDTH, RULES_PANEL_HEIGHT, 0x1e293b, 0.98)
@@ -333,7 +356,7 @@ export class Hud {
       .setInteractive();
 
     const title = scene.add
-      .text(width / 2, height / 2 - RULES_PANEL_HEIGHT / 2 + 42, 'Правила', {
+      .text(width / 2, height / 2 - RULES_PANEL_HEIGHT / 2 + 42, '', {
         fontFamily: 'Georgia, serif',
         fontSize: '32px',
         fontStyle: 'bold',
@@ -341,8 +364,8 @@ export class Hud {
       })
       .setOrigin(0.5);
 
-    const rules = scene.add
-      .text(width / 2, height / 2, RULES_TEXT, {
+    const body = scene.add
+      .text(width / 2, height / 2, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '18px',
         color: '#ffffff',
@@ -357,25 +380,32 @@ export class Hud {
       width / 2,
       height / 2 + RULES_PANEL_HEIGHT / 2 - 36,
       'Закрыть',
-      () => this.closeRules(),
+      () => this.closeOverlay(),
     );
 
-    return scene.add
-      .container(0, 0, [dim, panel, title, rules, closeButton])
+    const container = scene.add
+      .container(0, 0, [dim, panel, title, body, closeButton])
       .setDepth(RULES_DEPTH)
       .setVisible(false);
+
+    return { container, title, body };
   }
 
-  /** Показывает правила поверх мини-меню. */
-  private openRules(): void {
-    if (this.rulesPopup.visible) return;
-    this.rulesPopup.setVisible(true);
+  /** Открывает оверлей с заданным содержимым в выбранном режиме. */
+  private showOverlay(title: string, text: string, mode: 'rules' | 'hub'): void {
+    this.overlayTitle.setText(title);
+    this.overlayBody.setText(text);
+    this.overlayMode = mode;
+    this.overlay.setVisible(true);
   }
 
-  /** Закрывает правила, возвращая к мини-меню. */
-  private closeRules(): void {
-    if (!this.rulesPopup.visible) return;
-    this.rulesPopup.setVisible(false);
+  /** Закрывает оверлей; если это был хаб — сообщает сцене о завершении. */
+  private closeOverlay(): void {
+    if (!this.overlay.visible) return;
+    const wasHub = this.overlayMode === 'hub';
+    this.overlay.setVisible(false);
+    this.overlayMode = null;
+    if (wasHub) this.callbacks.onHubClose();
   }
 
   private createPopupButton(

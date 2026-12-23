@@ -38,6 +38,7 @@ import {
   HIT_FREEZE_MS,
   LEVEL_DIFFICULTY_PATTERN,
   LEVEL_DIFFICULTY_START,
+  LEVEL_HUBS,
   MESSAGE_DEPTH,
   SHIELD_HITS,
   SHIELD_PRICE,
@@ -140,6 +141,7 @@ export class GameScene extends Phaser.Scene {
       onMenuClose: () => this.handleMenuClose(),
       onExit: () => this.exitToMenu(),
       onShop: () => this.openShop(),
+      onHubClose: () => this.finishHub(),
     });
     this.events.off(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
     this.events.on(Phaser.Scenes.Events.RESUME, this.onSceneResume, this);
@@ -156,6 +158,7 @@ export class GameScene extends Phaser.Scene {
       this.isFrozen ||
       this.round.isFinished ||
       this.hud.isMenuOpen ||
+      this.hud.isHubOpen ||
       this.tutorialActive
     ) {
       return;
@@ -280,6 +283,7 @@ export class GameScene extends Phaser.Scene {
       !this.isFrozen &&
       !this.round.isFinished &&
       !this.hud.isMenuOpen &&
+      !this.hud.isHubOpen &&
       !this.tutorialActive
     );
   }
@@ -374,6 +378,13 @@ export class GameScene extends Phaser.Scene {
       this.startTutorial();
       return;
     }
+    // Хаб уровня (памятка об уроне, врагах или снаряжении) замирает мир.
+    const hub = LEVEL_HUBS[this.level];
+    if (hub) {
+      this.physics.world.pause();
+      this.hud.showHub(hub.title, hub.text);
+      return;
+    }
     if (!this.isPaused && !this.hud.isMenuOpen) {
       this.physics.world.resume();
     }
@@ -416,6 +427,13 @@ export class GameScene extends Phaser.Scene {
   /** Обучение завершено — возвращаем управление и движение мира. */
   private finishTutorial(): void {
     this.tutorialActive = false;
+    if (!this.round.isFinished && !this.isPaused && !this.isFrozen && !this.hud.isMenuOpen) {
+      this.physics.world.resume();
+    }
+  }
+
+  /** Хаб закрыт — возвращаем движение мира. */
+  private finishHub(): void {
     if (!this.round.isFinished && !this.isPaused && !this.isFrozen && !this.hud.isMenuOpen) {
       this.physics.world.resume();
     }
