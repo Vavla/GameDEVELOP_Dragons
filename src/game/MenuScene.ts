@@ -1,18 +1,24 @@
 import Phaser from 'phaser';
-import menuBackgroundUrl from './pictures/menu.png';
-import dragonUrl from './pictures/dracon2.png';
-import bad1Url from './pictures/bad_1.png';
-import iconLifesUrl from './pictures/icons_lifes.png';
-import iconMoneyUrl from './pictures/icons_money.png';
-import { MENU_TITLE_Y, MENU_BUTTON_GAP } from './constants';
+import menuBackgroundUrl from './pictures/menu.webp';
+import { MENU_TITLE_Y, MENU_TITLE_BUTTON_GAP, MENU_BUTTON_GAP } from './constants';
+import { attachLoadingBar } from './LoadingBar';
+import {
+  hasProgress,
+  loadProgress,
+  purchaseFire,
+  purchaseShield,
+  purchaseSpeedBoost,
+  resetProgress,
+} from './progress';
 
 /**
  * Стартовый экран игры «Драконьи погони».
  *
  * Фоновая картинка menu.png вписывается в экран целиком и не обрезается.
- * По центру расположены заголовок и три кнопки: «Начать полёт» запускает
- * игровую сцену, «Заглянуть в Гнездо» открывает магазин, «Выйти» пытается
- * закрыть вкладку.
+ * По центру расположены заголовок и кнопки. При самом первом запуске
+ * (сохранения нет) есть одна кнопка «Начать полёт». Если прогресс уже
+ * сохранён — кнопки «Начать заново» и «Продолжить полёт». Ниже всегда
+ * «Заглянуть в Драконью лавку» (магазин) и «Выйти».
  */
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -20,12 +26,9 @@ export class MenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // Меню + то, что понадобится игровой сцене сразу при старте.
+    // Меню грузит только свой фон; тяжёлые ассеты игры догружаются в GameScene.
+    attachLoadingBar(this);
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', menuBackgroundUrl);
-    if (!this.textures.exists('dragon')) this.load.image('dragon', dragonUrl);
-    if (!this.textures.exists('bad_1')) this.load.image('bad_1', bad1Url);
-    if (!this.textures.exists('icon-lifes')) this.load.image('icon-lifes', iconLifesUrl);
-    if (!this.textures.exists('icon-money')) this.load.image('icon-money', iconMoneyUrl);
   }
 
   create(): void {
@@ -33,7 +36,7 @@ export class MenuScene extends Phaser.Scene {
 
     this.addFullBackground(width, height);
 
-    this.add
+    const title = this.add
       .text(width / 2, MENU_TITLE_Y, 'Драконьи погони', {
         fontFamily: 'Georgia, serif',
         fontSize: '64px',
@@ -43,15 +46,52 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setShadow(4, 4, '#2c3f58', 1, true);
 
-    const firstButtonY = height / 2;
-    this.createMenuButton(width / 2, firstButtonY, 'Начать полёт', () => {
-      this.scene.start('GameScene');
+    const buttons: Array<{ label: string; onClick: () => void }> = [];
+
+    if (hasProgress()) {
+      buttons.push({
+        label: 'Начать заново',
+        onClick: () => {
+          resetProgress();
+          this.scene.start('GameScene', { showTutorial: true });
+        },
+      });
+      buttons.push({
+        label: 'Продолжить полёт',
+        onClick: () => this.scene.start('GameScene', { showTutorial: false }),
+      });
+    } else {
+      buttons.push({
+        label: 'Начать полёт',
+        onClick: () => this.scene.start('GameScene', { showTutorial: true }),
+      });
+    }
+
+    buttons.push({
+      label: 'Заглянуть в Драконью лавку',
+      onClick: () => {
+        const progress = loadProgress();
+        this.scene.start('ShopScene', {
+          coins: progress.coins,
+          level: progress.level,
+          returnTo: 'MenuScene',
+          onBuySpeedBoost: purchaseSpeedBoost,
+          onBuyShield: purchaseShield,
+          onBuyFire: purchaseFire,
+        });
+      },
     });
-    this.createMenuButton(width / 2, firstButtonY + MENU_BUTTON_GAP, 'Заглянуть в Гнездо', () => {
-      this.scene.start('ShopScene', { coins: 0, returnTo: 'MenuScene' });
-    });
-    this.createMenuButton(width / 2, firstButtonY + MENU_BUTTON_GAP * 2, 'Выйти', () => {
-      this.exitGame(width, height);
+    buttons.push({ label: 'Выйти', onClick: () => this.exitGame(width, height) });
+
+    // Первая кнопка всегда на фиксированном отступе от нижнего края заголовка.
+    const firstButtonY = title.y + title.height / 2 + MENU_TITLE_BUTTON_GAP;
+    buttons.forEach((button, index) => {
+      this.createMenuButton(
+        width / 2,
+        firstButtonY + index * MENU_BUTTON_GAP,
+        button.label,
+        button.onClick,
+      );
     });
   }
 
