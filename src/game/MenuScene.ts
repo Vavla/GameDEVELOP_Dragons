@@ -1,10 +1,7 @@
 import Phaser from 'phaser';
-import menuBackgroundUrl from './pictures/menu.png';
-import dragonUrl from './pictures/dracon2.png';
-import bad1Url from './pictures/bad_1.png';
-import iconLifesUrl from './pictures/icons_lifes.png';
-import iconMoneyUrl from './pictures/icons_money.png';
+import menuBackgroundUrl from './pictures/menu.webp';
 import { MENU_TITLE_Y, MENU_TITLE_BUTTON_GAP, MENU_BUTTON_GAP } from './constants';
+import { attachLoadingBar } from './LoadingBar';
 import {
   hasProgress,
   loadProgress,
@@ -29,12 +26,9 @@ export class MenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // Меню + то, что понадобится игровой сцене сразу при старте.
+    // Меню грузит только свой фон; тяжёлые ассеты игры догружаются в GameScene.
+    attachLoadingBar(this);
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', menuBackgroundUrl);
-    if (!this.textures.exists('dragon')) this.load.image('dragon', dragonUrl);
-    if (!this.textures.exists('bad_1')) this.load.image('bad_1', bad1Url);
-    if (!this.textures.exists('icon-lifes')) this.load.image('icon-lifes', iconLifesUrl);
-    if (!this.textures.exists('icon-money')) this.load.image('icon-money', iconMoneyUrl);
   }
 
   create(): void {

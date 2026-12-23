@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import menuBackgroundUrl from './pictures/menu.png';
+import menuBackgroundUrl from './pictures/menu.webp';
 import { INTRO_LORE } from './constants';
 import { loadProgress, markIntroSeen } from './progress';
+import { attachLoadingBar } from './LoadingBar';
 
 /**
  * Вступительная сцена: короткий рассказ о мире и правилах. Показывается только
@@ -14,6 +15,7 @@ export class IntroScene extends Phaser.Scene {
   }
 
   preload(): void {
+    attachLoadingBar(this);
     if (!this.textures.exists('menu-bg')) this.load.image('menu-bg', menuBackgroundUrl);
   }
 

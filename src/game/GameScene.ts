@@ -1,29 +1,36 @@
 import Phaser from 'phaser';
-import angryDragonUrl from './pictures/angry_dragon.png';
-import iconLevelUrl from './pictures/icons_level.png';
-import iconMenuUrl from './pictures/icons_menu.png';
-import shieldUrl from './pictures/shield.png';
-import backgroundUrl from './pictures/fon1.png';
-import bad2Url from './pictures/bad_2.png';
-import bad3Url from './pictures/bad_3.png';
-import coinUrl from './pictures/one_money.png';
-import fireUrl from './pictures/fire.png';
+import angryDragonUrl from './pictures/angry_dragon.webp';
+import iconLevelUrl from './pictures/icons_level.webp';
+import iconMenuUrl from './pictures/icons_menu.webp';
+import iconLifesUrl from './pictures/icons_lifes.webp';
+import iconMoneyUrl from './pictures/icons_money.webp';
+import shieldUrl from './pictures/shield.webp';
+import backgroundUrl from './pictures/fon1.webp';
+import dragonUrl from './pictures/dracon2.webp';
+import bad1Url from './pictures/bad_1.webp';
+import bad2Url from './pictures/bad_2.webp';
+import bad3Url from './pictures/bad_3.webp';
+import coinUrl from './pictures/one_money.webp';
+import fireUrl from './pictures/fire.webp';
 import { BackgroundLayer } from './BackgroundLayer';
 import { CoinField } from './CoinField';
 import { EnemyField } from './EnemyField';
 import { FireField } from './FireField';
 import { Hud } from './Hud';
+import { attachLoadingBar } from './LoadingBar';
 import { ObstacleField } from './ObstacleField';
 import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
 import { Shield } from './Shield';
+import { isTouchDevice, TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
 import { getLevelConfig } from './levels';
 import type { LevelConfig } from './levels';
 import { loadProgress, saveProgress } from './progress';
 import {
   ANGRY_DRAGON_TEXTURE_KEY,
+  COIN_PICKUPS_START_LEVEL,
   COIN_TEXTURE_KEY,
   COIN_VALUE,
   COINS_PER_LEVEL,
@@ -42,6 +49,7 @@ import {
   MESSAGE_DEPTH,
   SHIELD_HITS,
   SHIELD_PRICE,
+  SHOP_UNLOCK_LEVEL,
   SPEED_BOOST_LEVELS,
   SPEED_BOOST_MULTIPLIER,
   SPEED_BOOST_PRICE,
@@ -72,6 +80,8 @@ export class GameScene extends Phaser.Scene {
   private gamePhase!: Phase;
   private player!: Player;
   private hud!: Hud;
+  /** Экранные кнопки движения и действий (только на тач-устройствах). */
+  private touchControls?: TouchControls;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
   private finishBand!: Phaser.GameObjects.Rectangle;
@@ -109,13 +119,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // Ассеты, которые не грузит меню. Дракон и bad_1 уже загружены в MenuScene.
+    attachLoadingBar(this);
+    // Базовые ассеты старта игры. Монеты и огонь догружаются по уровням
+    // (см. missingLevelTextures), чтобы не тянуть их в самом начале.
+    if (!this.textures.exists('dragon')) this.load.image('dragon', dragonUrl);
+    if (!this.textures.exists('bad_1')) this.load.image('bad_1', bad1Url);
+    if (!this.textures.exists('icon-lifes')) this.load.image('icon-lifes', iconLifesUrl);
+    if (!this.textures.exists('icon-money')) this.load.image('icon-money', iconMoneyUrl);
     if (!this.textures.exists('icon-level')) this.load.image('icon-level', iconLevelUrl);
     if (!this.textures.exists('icon-menu')) this.load.image('icon-menu', iconMenuUrl);
     if (!this.textures.exists('shield')) this.load.image('shield', shieldUrl);
     if (!this.textures.exists('background')) this.load.image('background', backgroundUrl);
-    if (!this.textures.exists(COIN_TEXTURE_KEY)) this.load.image(COIN_TEXTURE_KEY, coinUrl);
-    if (!this.textures.exists(FIRE_TEXTURE_KEY)) this.load.image(FIRE_TEXTURE_KEY, fireUrl);
   }
 
   create(): void {
@@ -137,7 +151,14 @@ export class GameScene extends Phaser.Scene {
     this.round.addCoins(progress.coins);
     this.gamePhase = new Phase();
     this.registerKeys();
-    this.player = new Player(this, this.wasd, this.cursors);
+    if (isTouchDevice(this)) {
+      this.touchControls = new TouchControls(this, {
+        onFire: () => this.tryFire(),
+        onShield: () => this.toggleShield(),
+        onPause: () => this.togglePause(),
+      });
+    }
+    this.player = new Player(this, this.wasd, this.cursors, this.touchControls?.state);
     this.createFinishBand();
     this.hud = new Hud(this, {
       onMenuOpen: () => this.handleMenuOpen(),
@@ -351,9 +372,11 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // bad_2/bad_3 грузятся именно на переходе между уровнями. Ждём загрузку
-    // и только потом генерируем препятствия, чтобы не получить битые текстуры.
+    // Ассеты новых уровней (bad_2/bad_3, враг, монеты, огонь) грузятся именно
+    // на переходе между уровнями. Ждём загрузку и только потом генерируем
+    // препятствия, чтобы не получить битые текстуры; показываем прогресс-бар.
     this.physics.world.pause();
+    attachLoadingBar(this);
     missing.forEach(([key, url]) => this.load.image(key, url));
     this.load.once(Phaser.Loader.Events.COMPLETE, () => this.beginLevel());
     this.load.start();
@@ -394,11 +417,17 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го, дракон — когда нужен. */
+  /**
+   * Чего не хватает текущему уровню: bad_2 — со 2-го, bad_3 — с 3-го,
+   * дракон — когда нужен, монеты — с COIN_PICKUPS_START_LEVEL, огонь — с
+   * открытия магазина (SHOP_UNLOCK_LEVEL).
+   */
   private missingLevelTextures(): Array<[string, string]> {
     const required: Array<[string, string]> = [];
     if (this.level >= 2) required.push(['bad_2', bad2Url]);
     if (this.level >= 3) required.push(['bad_3', bad3Url]);
+    if (this.level >= COIN_PICKUPS_START_LEVEL) required.push([COIN_TEXTURE_KEY, coinUrl]);
+    if (this.level >= SHOP_UNLOCK_LEVEL) required.push([FIRE_TEXTURE_KEY, fireUrl]);
     const hasDragonEnemy = this.levelConfig.enemies.some(
       (enemy) => enemy.type === 'dragon-straight',
     );

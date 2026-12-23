@@ -8,6 +8,7 @@ import {
   HUD_TOP_Y,
   RULES_TEXT,
 } from './constants';
+import { isTouchDevice } from './TouchControls';
 
 /** Глубина отрисовки HUD: всегда поверх препятствий и фона. */
 const HUD_DEPTH = 5;
@@ -66,6 +67,9 @@ export class Hud {
     this.scene = scene;
     this.callbacks = callbacks;
     const { width, height } = scene.scale;
+    // На тач-устройствах нижняя подсказка про клавиши не нужна, а таймер, фаза
+    // и список снаряжения уезжают влево вверху — там свободно от экранных кнопок.
+    const isTouch = isTouchDevice(scene);
 
     this.hintText = scene.add
       .text(
@@ -80,7 +84,8 @@ export class Hud {
           wordWrap: { width: HINT_WRAP_WIDTH, useAdvancedWrap: true },
         },
       )
-      .setOrigin(0.5, 1);
+      .setOrigin(0.5, 1)
+      .setVisible(!isTouch);
 
     // Уровень: цифра по центру иконки.
     this.levelIcon = scene.add.image(0, HUD_TOP_Y, 'icon-level').setOrigin(1, 0.5);
@@ -128,29 +133,36 @@ export class Hud {
     this.overlayTitle = overlay.title;
     this.overlayBody = overlay.body;
 
-    this.timerText = scene.add
-      .text(width - HUD_MARGIN, height - 44, '', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '20px',
-        color: '#93c5fd',
-      })
-      .setOrigin(1, 0);
+    // На тач таймер и фаза встают столбиком влево вверху, список снаряжения —
+    // под ними; на десктопе остаются в правом нижнем углу.
+    const infoX = isTouch ? HUD_MARGIN : width - HUD_MARGIN;
+    const infoY = isTouch ? HUD_TOP_Y : height - 44;
+    const infoOrigin: [number, number] = isTouch ? [0, 0.5] : [1, 0];
+
+    this.timerText = scene.add.text(infoX, infoY, '', {
+      fontFamily: 'system-ui, sans-serif',
+      fontSize: '20px',
+      color: '#93c5fd',
+    }).setOrigin(infoOrigin[0], infoOrigin[1]);
+
     this.phaseText = scene.add
-      .text(width - HUD_MARGIN, height - 72, '', {
+      .text(infoX, isTouch ? HUD_TOP_Y + 26 : height - 72, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '20px',
         color: '#93c5fd',
       })
-      .setOrigin(1, 0);
-    // Список остатков снаряжения: растёт вверх от нижнего левого края.
+      .setOrigin(infoOrigin[0], infoOrigin[1]);
+
+    // Список остатков снаряжения: на десктопе растёт вверх от нижнего левого
+    // края, на тач — столбиком под фазой.
     this.inventoryText = scene.add
-      .text(HUD_MARGIN, height - 44, '', {
+      .text(HUD_MARGIN, isTouch ? HUD_TOP_Y + 52 : height - 44, '', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '20px',
         color: '#fdba74',
         lineSpacing: 4,
       })
-      .setOrigin(0, 1);
+      .setOrigin(0, isTouch ? 0 : 1);
 
     this.applyDepth();
     this.layout();

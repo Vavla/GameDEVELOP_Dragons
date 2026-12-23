@@ -93,7 +93,7 @@ export const MENU_TITLE_Y = 230;
 export const MENU_TITLE_BUTTON_GAP = 20;
 
 /** Отступ между кнопками стартового экрана (пикселей). */
-export const MENU_BUTTON_GAP = 35;
+export const MENU_BUTTON_GAP = 30;
 
 /** Ключ текстуры летящего дракона-врага. */
 export const ANGRY_DRAGON_TEXTURE_KEY = 'angry-dragon';
@@ -125,7 +125,7 @@ export const ENEMY_BREATH_DELAY = 0.3;
 /** Пауза между выдохами врага (секунды). */
 export const ENEMY_BREATH_INTERVAL = 1.4;
 
-/** Ключ текстуры снаряда «дыхание дракона» (pictures/fire.png). */
+/** Ключ текстуры снаряда «дыхание дракона» (pictures/fire.webp). */
 export const FIRE_TEXTURE_KEY = 'fire-breath';
 
 /** Масштаб снаряда относительно исходной картинки (fire.png 450×450). */
