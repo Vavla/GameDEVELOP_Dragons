@@ -97,6 +97,8 @@ export class GameScene extends Phaser.Scene {
   private shieldHitsLeft = 0;
   /** Сколько купленных снарядов огня осталось. */
   private fireShotsLeft = 0;
+  /** Просмотрена ли вступительная сцена (переносится в сохранение). */
+  private introSeen = false;
 
   constructor() {
     super('GameScene');
@@ -122,6 +124,7 @@ export class GameScene extends Phaser.Scene {
     this.speedBoostLevelsLeft = progress.speedBoostLevelsLeft;
     this.shieldHitsLeft = progress.shieldHitsLeft;
     this.fireShotsLeft = progress.fireShotsLeft;
+    this.introSeen = progress.introSeen;
     this.cameras.main.setBackgroundColor('#1e3a8a');
 
     this.background = new BackgroundLayer(this);
@@ -311,6 +314,7 @@ export class GameScene extends Phaser.Scene {
       speedBoostLevelsLeft: this.speedBoostLevelsLeft,
       shieldHitsLeft: this.shieldHitsLeft,
       fireShotsLeft: this.fireShotsLeft,
+      introSeen: this.introSeen,
     });
   }
 
@@ -561,7 +565,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Покупка «Ускорение 1,5x» в магазине «Гнездо».
+   * Покупка «Ускорение 1,5x» в «Драконьей лавке».
    * Возвращает false, если монет не хватает.
    */
   private buySpeedBoost(): boolean {

@@ -281,7 +281,7 @@ export class Hud {
     }
   }
 
-  /** Мини-меню: затемнение, панель, «Магазин Гнездо», «Правила» и «Выход». */
+  /** Мини-меню: затемнение, панель, «Драконья лавка», «Правила» и «Выход». */
   private createMenuPopup(scene: Phaser.Scene): Phaser.GameObjects.Container {
     const { width, height } = scene.scale;
     const centerX = width - HUD_MARGIN - MENU_POPUP_WIDTH / 2;
@@ -310,7 +310,7 @@ export class Hud {
       scene,
       centerX,
       centerY - 30,
-      'Магазин Гнездо',
+      'Драконья лавка',
       () => this.callbacks.onShop(),
     );
     const rulesButton = this.createPopupButton(

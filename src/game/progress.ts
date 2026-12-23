@@ -1,3 +1,12 @@
+import {
+  FIRE_PRICE,
+  FIRE_SHOTS,
+  SHIELD_HITS,
+  SHIELD_PRICE,
+  SPEED_BOOST_LEVELS,
+  SPEED_BOOST_PRICE,
+} from './constants';
+
 /** Ключ localStorage с прогрессом игрока. */
 const STORAGE_KEY = 'dragons.progress';
 
@@ -16,6 +25,8 @@ export interface ProgressState {
   shieldHitsLeft: number;
   /** Сколько купленных снарядов огня осталось. */
   fireShotsLeft: number;
+  /** Просмотрена ли вступительная сцена. */
+  introSeen: boolean;
 }
 
 const DEFAULT_PROGRESS: ProgressState = {
@@ -24,6 +35,7 @@ const DEFAULT_PROGRESS: ProgressState = {
   speedBoostLevelsLeft: 0,
   shieldHitsLeft: 0,
   fireShotsLeft: 0,
+  introSeen: false,
 };
 
 /** Приводит значение из хранилища к целому числу не меньше min. */
@@ -52,6 +64,7 @@ export function loadProgress(): ProgressState {
           speedBoostLevelsLeft: toCount(record.speedBoostLevelsLeft, 0),
           shieldHitsLeft: toCount(record.shieldHitsLeft, 0),
           fireShotsLeft: toCount(record.fireShotsLeft, 0),
+          introSeen: record.introSeen === true,
         };
       }
     }
@@ -110,9 +123,53 @@ export function saveProgress(state: ProgressState): void {
         speedBoostLevelsLeft: toCount(state.speedBoostLevelsLeft, 0),
         shieldHitsLeft: toCount(state.shieldHitsLeft, 0),
         fireShotsLeft: toCount(state.fireShotsLeft, 0),
+        introSeen: state.introSeen === true,
       }),
     );
   } catch {
     // Приватный режим или запрет cookies: игра продолжит работать без сохранения.
   }
+}
+
+/**
+ * Списывает монеты и применяет покупку к сохранённому прогрессу.
+ * Используется покупками из меню, где нет игровой сцены.
+ */
+function purchase(price: number, apply: (progress: ProgressState) => void): boolean {
+  const progress = loadProgress();
+  if (progress.coins < price) {
+    return false;
+  }
+  progress.coins -= price;
+  apply(progress);
+  saveProgress(progress);
+  return true;
+}
+
+/** Покупка «Ускорение 1,5x» из меню. Возвращает false, если монет не хватает. */
+export function purchaseSpeedBoost(): boolean {
+  return purchase(SPEED_BOOST_PRICE, (progress) => {
+    progress.speedBoostLevelsLeft += SPEED_BOOST_LEVELS;
+  });
+}
+
+/** Покупка щита из меню. Возвращает false, если монет не хватает. */
+export function purchaseShield(): boolean {
+  return purchase(SHIELD_PRICE, (progress) => {
+    progress.shieldHitsLeft += SHIELD_HITS;
+  });
+}
+
+/** Покупка огня из меню. Возвращает false, если монет не хватает. */
+export function purchaseFire(): boolean {
+  return purchase(FIRE_PRICE, (progress) => {
+    progress.fireShotsLeft += FIRE_SHOTS;
+  });
+}
+
+/** Помечает вступительную сцену просмотренной, чтобы не показывать её снова. */
+export function markIntroSeen(): void {
+  const progress = loadProgress();
+  progress.introSeen = true;
+  saveProgress(progress);
 }

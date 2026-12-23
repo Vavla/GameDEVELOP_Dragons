@@ -15,7 +15,7 @@ interface ShopData {
   /** Текущий уровень: от него зависит доступность щита и огня. */
   level?: number;
   returnTo?: string;
-  /** Покупки в текущем забеге. Возвращают false, если монет не хватает. */
+  /** Колбэки покупки (из игры или из меню). Возвращают false, если монет не хватает. */
   onBuySpeedBoost?: () => boolean;
   onBuyShield?: () => boolean;
   onBuyFire?: () => boolean;
@@ -28,7 +28,7 @@ interface ShopItem {
   price: number;
   /** Уровень, с которого товар доступен (0 — доступен всегда). */
   unlockLevel: number;
-  /** Колбэк покупки; null — витрина без покупки (магазин открыт из меню). */
+  /** Колбэк покупки; null — товар нельзя купить (кнопка «Недоступно»). */
   onBuy: (() => boolean) | null;
 }
 
@@ -50,7 +50,7 @@ const COLOR_LOCKED_BG = '#1e293b';
 
 /** Размеры карточки и шаг между ними в горизонтальном слайдере. */
 const CARD_WIDTH = 600;
-const CARD_HEIGHT = 130;
+const CARD_HEIGHT = 250;
 const CARD_PITCH = 640;
 /** Центр активной карточки на экране. */
 const SLIDER_CENTER_X = 480;
@@ -61,10 +61,10 @@ const CARD_INACTIVE_ALPHA = 0.5;
 const SLIDE_DURATION_MS = 220;
 
 /**
- * Магазин «Гнездо»: горизонтальный слайдер из трёх карточек — ускорение, щит
- * и огонь. Активная карточка в центре, соседние видны по краям (подсказка, что
- * дальше есть ещё). Щит и огонь закрыты до SHOP_UNLOCK_LEVEL: показаны серым,
- * купить нельзя. Из игры магазин получает колбэки покупки, из меню — витрину.
+ * Магазин «Драконья лавка»: горизонтальный слайдер из трёх карточек — ускорение,
+ * щит и огонь. Активная карточка в центре, соседние видны по краям (подсказка,
+ * что дальше есть ещё). Щит и огонь закрыты до SHOP_UNLOCK_LEVEL. Покупки
+ * приходят колбэками и из игры, и из меню.
  */
 export class ShopScene extends Phaser.Scene {
   private coins = 0;
@@ -122,7 +122,7 @@ export class ShopScene extends Phaser.Scene {
     this.activeIndex = 0;
 
     this.add
-      .text(width / 2, 60, 'Гнездо', {
+      .text(width / 2, 60, 'Драконья лавка', {
         fontFamily: 'Georgia, serif',
         fontSize: '48px',
         fontStyle: 'bold',
@@ -221,33 +221,24 @@ export class ShopScene extends Phaser.Scene {
     const refresh = (active: boolean): void => {
       container.setAlpha(active ? 1 : CARD_INACTIVE_ALPHA);
       const unlocked = this.isUnlocked(item);
+      // Купить можно, если уровень дорос, есть колбэк и хватает монет.
+      const purchasable = unlocked && item.onBuy !== null && this.coins >= item.price;
 
-      if (!unlocked) {
-        card.setStrokeStyle(2, 0x475569);
-        titleText.setColor(COLOR_LOCKED);
-        descText.setColor(COLOR_LOCKED);
-        priceText.setColor(COLOR_LOCKED);
+      card.setStrokeStyle(2, unlocked && active ? 0xfacc15 : 0x475569);
+      titleText.setColor(unlocked ? COLOR_TITLE : COLOR_LOCKED);
+      descText.setColor(unlocked ? COLOR_DESC : COLOR_LOCKED);
+      priceText.setColor(unlocked ? COLOR_PRICE : COLOR_LOCKED);
+
+      if (!purchasable) {
         button.disableInteractive();
         button.setStyle({ color: COLOR_LOCKED, backgroundColor: COLOR_LOCKED_BG });
-        button.setText(`Закрыто до ${item.unlockLevel} уровня`);
-        return;
-      }
-
-      card.setStrokeStyle(2, active ? 0xfacc15 : 0x475569);
-      titleText.setColor(COLOR_TITLE);
-      descText.setColor(COLOR_DESC);
-      priceText.setColor(COLOR_PRICE);
-
-      if (item.onBuy === null) {
-        button.disableInteractive();
-        button.setStyle({ color: COLOR_LOCKED, backgroundColor: COLOR_LOCKED_BG });
-        button.setText('Доступно в полёте');
+        button.setText('Недоступно');
         return;
       }
 
       button.setStyle({ color: COLOR_BUTTON, backgroundColor: COLOR_BUTTON_BG });
       button.setText('Купить');
-      button.setAlpha(this.coins >= item.price ? 1 : 0.5);
+      button.setAlpha(1);
       // Покупать можно только с активной карточки — у соседних кнопка «спит».
       if (active) {
         button.setInteractive({ useHandCursor: true });

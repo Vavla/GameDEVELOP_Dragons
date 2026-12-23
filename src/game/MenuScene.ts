@@ -5,7 +5,14 @@ import bad1Url from './pictures/bad_1.png';
 import iconLifesUrl from './pictures/icons_lifes.png';
 import iconMoneyUrl from './pictures/icons_money.png';
 import { MENU_TITLE_Y, MENU_TITLE_BUTTON_GAP, MENU_BUTTON_GAP } from './constants';
-import { hasProgress, loadProgress, resetProgress } from './progress';
+import {
+  hasProgress,
+  loadProgress,
+  purchaseFire,
+  purchaseShield,
+  purchaseSpeedBoost,
+  resetProgress,
+} from './progress';
 
 /**
  * Стартовый экран игры «Драконьи погони».
@@ -14,7 +21,7 @@ import { hasProgress, loadProgress, resetProgress } from './progress';
  * По центру расположены заголовок и кнопки. При самом первом запуске
  * (сохранения нет) есть одна кнопка «Начать полёт». Если прогресс уже
  * сохранён — кнопки «Начать заново» и «Продолжить полёт». Ниже всегда
- * «Заглянуть в Гнездо» (магазин) и «Выйти».
+ * «Заглянуть в Драконью лавку» (магазин) и «Выйти».
  */
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -67,13 +74,16 @@ export class MenuScene extends Phaser.Scene {
     }
 
     buttons.push({
-      label: 'Заглянуть в Гнездо',
+      label: 'Заглянуть в Драконью лавку',
       onClick: () => {
         const progress = loadProgress();
         this.scene.start('ShopScene', {
           coins: progress.coins,
           level: progress.level,
           returnTo: 'MenuScene',
+          onBuySpeedBoost: purchaseSpeedBoost,
+          onBuyShield: purchaseShield,
+          onBuyFire: purchaseFire,
         });
       },
     });
