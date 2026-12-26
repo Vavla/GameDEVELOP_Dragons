@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { HitMask, masksOverlap } from './HitMask';
+import { findOverlapping, MaskCache } from './HitMask';
+import { destroyWhere } from './groupUtils';
 import {
   BASE_OBSTACLES,
   GAMEPLAY_DEPTH,
@@ -36,7 +37,7 @@ interface RowSpec {
 export class ObstacleField implements FireTarget {
   private readonly scene: Phaser.Scene;
   private readonly group: Phaser.Physics.Arcade.Group;
-  private readonly masks = new Map<string, HitMask>();
+  private readonly masks: MaskCache;
   /** Y самого верхнего (ближайшего к спавну) уже созданного ряда. */
   private topRowY = 0;
   /** Дополнительные ряды второй фазы создаются один раз за уровень. */
@@ -49,6 +50,7 @@ export class ObstacleField implements FireTarget {
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.group = scene.physics.add.group();
+    this.masks = new MaskCache(scene);
   }
 
   /** Генерирует препятствия уровня: минимум 1 в ряду, остаток распределяется случайно. */
@@ -100,12 +102,12 @@ export class ObstacleField implements FireTarget {
 
   /** Удаляет препятствия, улетевшие за нижний край экрана. */
   update(): void {
-    this.group.getChildren().forEach((child) => {
-      const obstacle = child as Phaser.Physics.Arcade.Image;
-      if (obstacle.y > this.scene.scale.height + OBSTACLE_SIZE) {
-        obstacle.destroy();
-      }
-    });
+    destroyWhere(this.group, (obstacle) => obstacle.y > this.scene.scale.height + OBSTACLE_SIZE);
+  }
+
+  /** Сколько препятствий сейчас на поле (для метрик). */
+  get count(): number {
+    return this.group.getChildren().length;
   }
 
   /**
@@ -114,25 +116,11 @@ export class ObstacleField implements FireTarget {
    * формы спрайта: подходит и кристаллу, и дракону, и любому другому врагу.
    */
   hitPlayer(player: Phaser.GameObjects.Image): Phaser.Physics.Arcade.Image | null {
-    const playerMask = this.getMask(player.texture.key);
-    for (const child of this.group.getChildren()) {
-      const obstacle = child as Phaser.Physics.Arcade.Image;
-      const obstacleMask = this.getMask(obstacle.texture.key);
-      if (masksOverlap(player, playerMask, obstacle, obstacleMask)) {
-        return obstacle;
-      }
-    }
-    return null;
-  }
-
-  /** Возвращает маску текстуры, строя её при первом обращении. */
-  private getMask(textureKey: string): HitMask {
-    let mask = this.masks.get(textureKey);
-    if (!mask) {
-      mask = new HitMask(this.scene, textureKey);
-      this.masks.set(textureKey, mask);
-    }
-    return mask;
+    return findOverlapping(
+      this.group.getChildren() as Phaser.Physics.Arcade.Image[],
+      this.masks,
+      player,
+    );
   }
 
   /** Убирает конкретное препятствие (например, после столкновения). */
@@ -145,15 +133,7 @@ export class ObstacleField implements FireTarget {
    * Возвращает число убранных препятствий — столько попаданий принял щит.
    */
   clearCovered(isCovered: (obstacle: Phaser.GameObjects.Image) => boolean): number {
-    let removed = 0;
-    for (const child of [...this.group.getChildren()]) {
-      const obstacle = child as Phaser.Physics.Arcade.Image;
-      if (isCovered(obstacle)) {
-        obstacle.destroy();
-        removed += 1;
-      }
-    }
-    return removed;
+    return destroyWhere(this.group, isCovered);
   }
 
   /**
@@ -161,16 +141,16 @@ export class ObstacleField implements FireTarget {
    * Проверка идёт по маскам видимых пикселей — так же, как по врагам.
    */
   hitByProjectile(projectile: Phaser.GameObjects.Image): boolean {
-    const projectileMask = this.getMask(projectile.texture.key);
-    for (const child of this.group.getChildren()) {
-      const obstacle = child as Phaser.Physics.Arcade.Image;
-      const obstacleMask = this.getMask(obstacle.texture.key);
-      if (masksOverlap(projectile, projectileMask, obstacle, obstacleMask)) {
-        obstacle.destroy();
-        return true;
-      }
+    const obstacle = findOverlapping(
+      this.group.getChildren() as Phaser.Physics.Arcade.Image[],
+      this.masks,
+      projectile,
+    );
+    if (!obstacle) {
+      return false;
     }
-    return false;
+    obstacle.destroy();
+    return true;
   }
 
 

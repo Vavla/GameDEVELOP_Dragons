@@ -3,6 +3,8 @@ import menuBackgroundUrl from './pictures/menu.webp';
 import { MENU_TITLE_Y, MENU_TITLE_BUTTON_GAP, MENU_BUTTON_GAP } from './constants';
 import { isPortrait } from './layout';
 import { attachLoadingBar } from './LoadingBar';
+import { addContainBackground } from './uiBackground';
+import { track } from './analytics';
 import {
   hasProgress,
   loadProgress,
@@ -37,7 +39,14 @@ export class MenuScene extends Phaser.Scene {
     // На узком портретном поле уменьшаем заголовок и кнопки, чтобы всё влезло.
     const compact = width < 640;
 
-    this.addFullBackground(width, height);
+    const progress = loadProgress();
+    track('menu_view', {
+      has_progress: hasProgress(),
+      level: progress.level,
+      coins: progress.coins,
+    });
+
+    addContainBackground(this, 'menu-bg', '#2c3f58');
 
     const title = this.add
       .text(width / 2, MENU_TITLE_Y, 'Драконьи погони', {
@@ -55,18 +64,26 @@ export class MenuScene extends Phaser.Scene {
       buttons.push({
         label: 'Начать заново',
         onClick: () => {
+          track('progress_reset', { level_before: progress.level, coins_before: progress.coins });
           resetProgress();
+          track('game_start', { mode: 'new', level: 1 });
           this.scene.start('GameScene', { showTutorial: true });
         },
       });
       buttons.push({
         label: 'Продолжить полёт',
-        onClick: () => this.scene.start('GameScene', { showTutorial: false }),
+        onClick: () => {
+          track('game_start', { mode: 'continue', level: progress.level });
+          this.scene.start('GameScene', { showTutorial: false });
+        },
       });
     } else {
       buttons.push({
         label: 'Начать полёт',
-        onClick: () => this.scene.start('GameScene', { showTutorial: true }),
+        onClick: () => {
+          track('game_start', { mode: 'new', level: 1 });
+          this.scene.start('GameScene', { showTutorial: true });
+        },
       });
     }
 
@@ -100,17 +117,6 @@ export class MenuScene extends Phaser.Scene {
         button.onClick,
       );
     });
-  }
-
-  /**
-   * Картинка вписывается в экран целиком («contain»), поэтому видна на любом
-   * экране без обрезки. Поля по краям заливаются сплошным цветом #2c3f58.
-   */
-  private addFullBackground(width: number, height: number): void {
-    this.cameras.main.setBackgroundColor('#2c3f58');
-
-    const background = this.add.image(width / 2, height / 2, 'menu-bg');
-    background.setScale(Math.min(width / background.width, height / background.height));
   }
 
   private createMenuButton(x: number, y: number, label: string, onClick: () => void): void {
