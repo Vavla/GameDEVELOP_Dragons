@@ -8,6 +8,7 @@ import {
   HUD_TOP_Y,
   RULES_TEXT,
 } from './constants';
+import { isPortrait } from './layout';
 import { isTouchDevice } from './TouchControls';
 
 /** Глубина отрисовки HUD: всегда поверх препятствий и фона. */
@@ -67,9 +68,10 @@ export class Hud {
     this.scene = scene;
     this.callbacks = callbacks;
     const { width, height } = scene.scale;
-    // На тач-устройствах нижняя подсказка про клавиши не нужна, а таймер, фаза
-    // и список снаряжения уезжают влево вверху — там свободно от экранных кнопок.
-    const isTouch = isTouchDevice(scene);
+    // В вертикальном профиле и на тач-устройствах нижняя подсказка про клавиши
+    // не нужна, а таймер, фаза и список снаряжения уезжают влево вверху — там
+    // свободно от экранных кнопок.
+    const isTouch = isTouchDevice(scene) || isPortrait();
 
     this.hintText = scene.add
       .text(
@@ -296,7 +298,9 @@ export class Hud {
   /** Мини-меню: затемнение, панель, «Драконья лавка», «Правила» и «Выход». */
   private createMenuPopup(scene: Phaser.Scene): Phaser.GameObjects.Container {
     const { width, height } = scene.scale;
-    const centerX = width - HUD_MARGIN - MENU_POPUP_WIDTH / 2;
+    // На узком поле меню не должно вылезать за левый край.
+    const popupWidth = Math.min(MENU_POPUP_WIDTH, width - 2 * HUD_MARGIN);
+    const centerX = width - HUD_MARGIN - popupWidth / 2;
     const centerY = HUD_TOP_Y + HUD_ICON_SIZE / 2 + MENU_POPUP_GAP + MENU_POPUP_HEIGHT / 2;
 
     const dim = scene.add
@@ -305,7 +309,7 @@ export class Hud {
     dim.on('pointerdown', () => this.closeMenu());
 
     const panel = scene.add
-      .rectangle(centerX, centerY, MENU_POPUP_WIDTH, MENU_POPUP_HEIGHT, 0x1e293b, 0.98)
+      .rectangle(centerX, centerY, popupWidth, MENU_POPUP_HEIGHT, 0x1e293b, 0.98)
       .setStrokeStyle(2, 0xfacc15)
       .setInteractive();
 
@@ -324,6 +328,7 @@ export class Hud {
       centerY - 30,
       'Драконья лавка',
       () => this.callbacks.onShop(),
+      popupWidth,
     );
     const rulesButton = this.createPopupButton(
       scene,
@@ -331,6 +336,7 @@ export class Hud {
       centerY + 18,
       'Правила',
       () => this.showOverlay('Правила', RULES_TEXT, 'rules'),
+      popupWidth,
     );
     const exitButton = this.createPopupButton(
       scene,
@@ -338,6 +344,7 @@ export class Hud {
       centerY + 66,
       'Выход',
       () => this.callbacks.onExit(),
+      popupWidth,
     );
 
     return scene.add
@@ -356,6 +363,10 @@ export class Hud {
     body: Phaser.GameObjects.Text;
   } {
     const { width, height } = scene.scale;
+    // Панель не должна вылезать за узкое поле; на портрете она уже и ниже.
+    const panelWidth = Math.min(RULES_PANEL_WIDTH, width - 40);
+    const panelHeight = Math.min(RULES_PANEL_HEIGHT, height - 80);
+    const compact = panelWidth < RULES_PANEL_WIDTH;
 
     const dim = scene.add
       .rectangle(width / 2, height / 2, width, height, 0x000000, 0.55)
@@ -363,14 +374,14 @@ export class Hud {
     dim.on('pointerdown', () => this.closeOverlay());
 
     const panel = scene.add
-      .rectangle(width / 2, height / 2, RULES_PANEL_WIDTH, RULES_PANEL_HEIGHT, 0x1e293b, 0.98)
+      .rectangle(width / 2, height / 2, panelWidth, panelHeight, 0x1e293b, 0.98)
       .setStrokeStyle(2, 0xfacc15)
       .setInteractive();
 
     const title = scene.add
-      .text(width / 2, height / 2 - RULES_PANEL_HEIGHT / 2 + 42, '', {
+      .text(width / 2, height / 2 - panelHeight / 2 + 42, '', {
         fontFamily: 'Georgia, serif',
-        fontSize: '32px',
+        fontSize: compact ? '24px' : '32px',
         fontStyle: 'bold',
         color: '#facc15',
       })
@@ -379,20 +390,21 @@ export class Hud {
     const body = scene.add
       .text(width / 2, height / 2, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '18px',
+        fontSize: compact ? '15px' : '18px',
         color: '#ffffff',
         align: 'center',
-        lineSpacing: 6,
-        wordWrap: { width: RULES_PANEL_WIDTH - 60, useAdvancedWrap: true },
+        lineSpacing: compact ? 4 : 6,
+        wordWrap: { width: panelWidth - 60, useAdvancedWrap: true },
       })
       .setOrigin(0.5);
 
     const closeButton = this.createPopupButton(
       scene,
       width / 2,
-      height / 2 + RULES_PANEL_HEIGHT / 2 - 36,
+      height / 2 + panelHeight / 2 - 36,
       'Закрыть',
       () => this.closeOverlay(),
+      panelWidth,
     );
 
     const container = scene.add
@@ -426,6 +438,7 @@ export class Hud {
     y: number,
     label: string,
     onClick: () => void,
+    popupWidth = MENU_POPUP_WIDTH,
   ): Phaser.GameObjects.Text {
     const button = scene.add
       .text(x, y, label, {
@@ -433,7 +446,7 @@ export class Hud {
         fontSize: '20px',
         color: '#ffffff',
         align: 'center',
-        fixedWidth: MENU_POPUP_WIDTH - 40,
+        fixedWidth: popupWidth - 40,
         padding: { x: 0, y: 6 },
         backgroundColor: '#334155',
       })

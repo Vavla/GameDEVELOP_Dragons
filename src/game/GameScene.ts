@@ -23,6 +23,8 @@ import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
 import { Shield } from './Shield';
+import { SwipeControls } from './SwipeControls';
+import { isPortrait } from './layout';
 import { isTouchDevice, TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
 import { getLevelConfig } from './levels';
@@ -90,6 +92,8 @@ export class GameScene extends Phaser.Scene {
   private hintText!: Phaser.GameObjects.Text;
   private continueButton!: Phaser.GameObjects.Text;
   private exitButton!: Phaser.GameObjects.Text;
+  /** Кнопка повтора уровня на вертикальном экране (замена подсказки «Нажми Enter»). */
+  private retryButton!: Phaser.GameObjects.Text;
   private pauseOverlay!: Phaser.GameObjects.Container;
   private hitText!: Phaser.GameObjects.Text;
   private level = 1;
@@ -158,7 +162,13 @@ export class GameScene extends Phaser.Scene {
         onPause: () => this.togglePause(),
       });
     }
-    this.player = new Player(this, this.wasd, this.cursors, this.touchControls?.state);
+    this.player = new Player(this, this.wasd, this.cursors);
+    // Свайп-импульс на тач-устройствах: жест задаёт скорость дракона.
+    if (isTouchDevice(this)) {
+      new SwipeControls(this, () => this.isGameplayActive(), (dx, dy) =>
+        this.player.applySwipeImpulse(dx, dy),
+      );
+    }
     this.createFinishBand();
     this.hud = new Hud(this, {
       onMenuOpen: () => this.handleMenuOpen(),
@@ -374,9 +384,9 @@ export class GameScene extends Phaser.Scene {
 
     // Ассеты новых уровней (bad_2/bad_3, враг, монеты, огонь) грузятся именно
     // на переходе между уровнями. Ждём загрузку и только потом генерируем
-    // препятствия, чтобы не получить битые текстуры; показываем прогресс-бар.
+    // препятствия, чтобы не получить битые текстуры; прогресс-бар здесь не
+    // показываем — он остаётся только для первой загрузки игры.
     this.physics.world.pause();
-    attachLoadingBar(this);
     missing.forEach(([key, url]) => this.load.image(key, url));
     this.load.once(Phaser.Loader.Events.COMPLETE, () => this.beginLevel());
     this.load.start();
@@ -479,6 +489,7 @@ export class GameScene extends Phaser.Scene {
     this.hintText.setVisible(false);
     this.continueButton.setVisible(false);
     this.exitButton.setVisible(false);
+    this.retryButton.setVisible(false);
   }
 
   /** Показывает щит с сообщением и (опционально) подсказкой. */
@@ -530,7 +541,13 @@ export class GameScene extends Phaser.Scene {
     this.round.discardPendingCoins();
     this.hud.setCoins(this.round.totalCoins);
     this.isWaitingRetry = true;
-    this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+    // На вертикальном экране показываем кнопку повтора, на десктопе — подсказку.
+    if (isPortrait()) {
+      this.showMessage('Попробовать\nснова?');
+      this.retryButton.setVisible(true);
+    } else {
+      this.showMessage('Попробовать\nснова?', 'Нажми Enter');
+    }
   }
 
   /** Микро-пауза после удара: мир замирает, крупно показывается «УДАР». */
@@ -676,12 +693,15 @@ export class GameScene extends Phaser.Scene {
 
   private createMessageShield(): void {
     const { width, height } = this.scale;
+    // Относительный масштаб: щит и шрифты подстраиваются под ширину поля
+    // (на узком портрете поле уже, поэтому текст не должен вылезать).
+    const scale = width / 960;
 
     // Щит для сообщений об успехе и провале (размер подобран под текст).
     // Оверлей сообщений рисуется поверх препятствий, врагов и монет.
     this.shieldImage = this.add
       .image(width / 2, height / 2 - 30, 'shield')
-      .setScale(1.2)
+      .setScale(1.2 * scale)
       .setDepth(MESSAGE_DEPTH)
       .setVisible(false);
 
@@ -689,9 +709,10 @@ export class GameScene extends Phaser.Scene {
     this.messageText = this.add
       .text(width / 2, height / 2 - 30, '', {
         fontFamily: 'Georgia, serif',
-        fontSize: '40px',
+        fontSize: `${Math.round(40 * scale)}px`,
         color: '#3d2b1a',
         align: 'center',
+        wordWrap: { width: width * 0.8 },
       })
       .setOrigin(0.5)
       .setShadow(1, 1, '#9b6500', 0.9, true)
@@ -701,8 +722,9 @@ export class GameScene extends Phaser.Scene {
     this.hintText = this.add
       .text(width / 2, height / 2 + 30, '', {
         fontFamily: 'Georgia, serif',
-        fontSize: '30px',
+        fontSize: `${Math.round(30 * scale)}px`,
         color: '#3d2b1a',
+        wordWrap: { width: width * 0.8 },
       })
       .setOrigin(0.5)
       .setShadow(1, 1, '#9b6500', 0.9, true)
@@ -715,6 +737,13 @@ export class GameScene extends Phaser.Scene {
     this.exitButton = this.createButton(width / 2, height / 2 + 100, 'Выйти', () =>
       this.exitToMenu(),
     ).setDepth(MESSAGE_DEPTH);
+
+    // На вертикальном экране вместо подсказки «Нажми Enter» показываем
+    // кнопку повтора уровня (Enter на телефоне недоступен).
+    this.retryButton = this.createButton(width / 2, height / 2 + 60, 'Попробовать снова', () =>
+      this.startLevel(),
+    ).setDepth(MESSAGE_DEPTH);
+    this.retryButton.setVisible(false);
   }
 
   /** Крупная красная надпись «УДАР» на время микро-паузы. */
@@ -723,7 +752,7 @@ export class GameScene extends Phaser.Scene {
     this.hitText = this.add
       .text(width / 2, height / 2, 'УДАР', {
         fontFamily: 'Georgia, serif',
-        fontSize: '96px',
+        fontSize: `${Math.round(96 * (width / 960))}px`,
         fontStyle: 'bold',
         color: '#310080',
       })
@@ -734,13 +763,14 @@ export class GameScene extends Phaser.Scene {
 
   private createPauseOverlay(): void {
     const { width, height } = this.scale;
+    const scale = width / 960;
 
     // Оверлей паузы: затемнение, заголовок и подсказка.
     const dim = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.5);
     const pauseTitle = this.add
       .text(width / 2, height / 2 - 20, 'Пауза', {
         fontFamily: 'Georgia, serif',
-        fontSize: '48px',
+        fontSize: `${Math.round(48 * scale)}px`,
         fontStyle: 'bold',
         color: '#ffffff',
       })
@@ -748,7 +778,7 @@ export class GameScene extends Phaser.Scene {
     const pauseHint = this.add
       .text(width / 2, height / 2 + 40, 'P — продолжить', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '20px',
+        fontSize: `${Math.round(20 * scale)}px`,
         color: '#ffffff',
       })
       .setOrigin(0.5);
@@ -764,10 +794,11 @@ export class GameScene extends Phaser.Scene {
     label: string,
     onClick: () => void,
   ): Phaser.GameObjects.Text {
+    const scale = this.scale.width / 960;
     const button = this.add
       .text(x, y, label, {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '25px',
+        fontSize: `${Math.round(25 * scale)}px`,
         color: '#3d2b1a',
         padding: { x: 16, y: 5 },
       })

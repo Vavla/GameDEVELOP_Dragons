@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import menuBackgroundUrl from './pictures/menu.webp';
 import { MENU_TITLE_Y, MENU_TITLE_BUTTON_GAP, MENU_BUTTON_GAP } from './constants';
+import { isPortrait } from './layout';
 import { attachLoadingBar } from './LoadingBar';
 import {
   hasProgress,
@@ -33,13 +34,15 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
+    // На узком портретном поле уменьшаем заголовок и кнопки, чтобы всё влезло.
+    const compact = width < 640;
 
     this.addFullBackground(width, height);
 
     const title = this.add
       .text(width / 2, MENU_TITLE_Y, 'Драконьи погони', {
         fontFamily: 'Georgia, serif',
-        fontSize: '64px',
+        fontSize: compact ? '40px' : '64px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
@@ -83,8 +86,12 @@ export class MenuScene extends Phaser.Scene {
     });
     buttons.push({ label: 'Выйти', onClick: () => this.exitGame(width, height) });
 
-    // Первая кнопка всегда на фиксированном отступе от нижнего края заголовка.
-    const firstButtonY = title.y + title.height / 2 + MENU_TITLE_BUTTON_GAP;
+    // В вертикальной раскладке блок кнопок центрируется по экрану: при трёх
+    // кнопках средняя оказывается ровно посередине. В горизонтальной —
+    // кнопки идут от заголовка, как раньше.
+    const firstButtonY = isPortrait()
+      ? height / 2 - ((buttons.length - 1) * MENU_BUTTON_GAP) / 2
+      : title.y + title.height / 2 + MENU_TITLE_BUTTON_GAP;
     buttons.forEach((button, index) => {
       this.createMenuButton(
         width / 2,
@@ -107,12 +114,13 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private createMenuButton(x: number, y: number, label: string, onClick: () => void): void {
+    const compact = this.scale.width < 640;
     const button = this.add
       .text(x, y, label, {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '26px',
+        fontSize: compact ? '22px' : '26px',
         color: '#ffffff',
-        padding: { x: 24, y: 6 },
+        padding: { x: compact ? 16 : 24, y: 6 },
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });
