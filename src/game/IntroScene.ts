@@ -3,6 +3,8 @@ import menuBackgroundUrl from './pictures/menu.webp';
 import { INTRO_LORE } from './constants';
 import { loadProgress, markIntroSeen } from './progress';
 import { attachLoadingBar } from './LoadingBar';
+import { addContainBackground } from './uiBackground';
+import { track } from './analytics';
 
 /** Размер исходной картинки рамки menu.webp (пикселей). */
 const FRAME_SOURCE_WIDTH = 1073;
@@ -54,10 +56,13 @@ export class IntroScene extends Phaser.Scene {
       return;
     }
 
+    const startedAt = Date.now();
+    track('intro_view');
+
     const { width, height } = this.scale;
     // На узком портретном поле уменьшаем шрифты и переносим текст по ширине.
     const compact = width < 640;
-    const background = this.addFullBackground(width, height);
+    const background = addContainBackground(this, 'menu-bg', '#2c3f58');
 
     const title = this.add
       .text(width / 2, compact ? height * 0.1 : 80, 'Драконьи погони', {
@@ -104,18 +109,10 @@ export class IntroScene extends Phaser.Scene {
     button.on('pointerover', () => button.setStyle({ backgroundColor: '#475569' }));
     button.on('pointerout', () => button.setStyle({ backgroundColor: '#334155' }));
     button.on('pointerdown', () => {
+      track('intro_complete', { duration_ms: Date.now() - startedAt });
       markIntroSeen();
       this.scene.start('MenuScene');
     });
-  }
-
-  /** Фон вписывается целиком («contain»), поля заливаются цветом #2c3f58. */
-  private addFullBackground(width: number, height: number): Phaser.GameObjects.Image {
-    this.cameras.main.setBackgroundColor('#2c3f58');
-
-    const background = this.add.image(width / 2, height / 2, 'menu-bg');
-    background.setScale(Math.min(width / background.width, height / background.height));
-    return background;
   }
 
   /**

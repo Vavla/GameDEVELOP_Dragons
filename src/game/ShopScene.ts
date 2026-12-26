@@ -8,6 +8,7 @@ import {
   SPEED_BOOST_LEVELS,
   SPEED_BOOST_PRICE,
 } from './constants';
+import { track } from './analytics';
 
 /** Данные, с которыми открывается магазин. */
 interface ShopData {
@@ -21,8 +22,12 @@ interface ShopData {
   onBuyFire?: () => boolean;
 }
 
+/** Идентификатор товара для метрик покупок. */
+type ShopItemId = 'speed_boost' | 'shield' | 'fire';
+
 /** Описание товара на витрине. */
 interface ShopItem {
+  id: ShopItemId;
   title: string;
   description: string;
   price: number;
@@ -69,6 +74,8 @@ export class ShopScene extends Phaser.Scene {
   private level = 1;
   /** Сцена, в которую нужно вернуться. Если не задана — возвращаемся в игру. */
   private returnTo: string | null = null;
+  /** Источник открытия магазина — для метрик покупок. */
+  private source: 'menu' | 'game' = 'game';
   private items: ShopItem[] = [];
 
   private coinsText!: Phaser.GameObjects.Text;
@@ -95,9 +102,12 @@ export class ShopScene extends Phaser.Scene {
     this.coins = data.coins ?? 0;
     this.level = data.level ?? 1;
     this.returnTo = data.returnTo ?? null;
+    // Из меню (returnTo задан) или из игры (сцена приостановлена, returnTo нет).
+    this.source = this.returnTo ? 'menu' : 'game';
 
     this.items = [
       {
+        id: 'speed_boost',
         title: 'Ускорение 1,5x',
         description: `Скорость дракона выше в 1,5 раза\nна ${SPEED_BOOST_LEVELS} раунда`,
         price: SPEED_BOOST_PRICE,
@@ -105,6 +115,7 @@ export class ShopScene extends Phaser.Scene {
         onBuy: data.onBuySpeedBoost ?? null,
       },
       {
+        id: 'shield',
         title: 'Щит',
         description: `Щит перед драконом выдержит ${SHIELD_HITS} попаданий\n(клавиша R)`,
         price: SHIELD_PRICE,
@@ -112,6 +123,7 @@ export class ShopScene extends Phaser.Scene {
         onBuy: data.onBuyShield ?? null,
       },
       {
+        id: 'fire',
         title: 'Огонь',
         description: `${FIRE_SHOTS} снарядов огня по клавише Q`,
         price: FIRE_PRICE,
@@ -134,6 +146,8 @@ export class ShopScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor('#0f172a');
     this.activeIndex = 0;
+
+    track('shop_open', { source: this.source, level: this.level, coins: this.coins });
 
     this.add
       .text(width / 2, compact ? 40 : 60, 'Драконья лавка', {
@@ -321,16 +335,37 @@ export class ShopScene extends Phaser.Scene {
   /** Списывает монеты через игровую сцену и обновляет витрину. */
   private buy(item: ShopItem): void {
     if (!this.canBuy(item) || !item.onBuy) {
+      this.trackPurchaseFailed(item);
       this.showStatus('Недостаточно монет');
       return;
     }
     if (!item.onBuy()) {
+      this.trackPurchaseFailed(item);
       this.showStatus('Недостаточно монет');
       return;
     }
+    const coinsBefore = this.coins;
     this.coins -= item.price;
+    track('shop_purchase', {
+      source: this.source,
+      item: item.id,
+      price: item.price,
+      coins_before: coinsBefore,
+      coins_after: this.coins,
+      level: this.level,
+    });
     this.showStatus(`Куплено: ${item.title}`);
     this.refreshAll();
+  }
+
+  /** Фиксирует неудачную попытку покупки в метрике. */
+  private trackPurchaseFailed(item: ShopItem): void {
+    track('shop_purchase_failed', {
+      source: this.source,
+      item: item.id,
+      price: item.price,
+      coins: this.coins,
+    });
   }
 
   private showStatus(message: string): void {
@@ -362,6 +397,7 @@ export class ShopScene extends Phaser.Scene {
     back.on('pointerover', () => back.setStyle({ color: '#facc15' }));
     back.on('pointerout', () => back.setStyle({ color: '#ffffff' }));
     back.on('pointerdown', () => {
+      track('shop_close', { source: this.source, coins: this.coins });
       if (this.returnTo) {
         this.scene.start(this.returnTo);
         return;

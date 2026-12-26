@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FIRE_SCALE, FIRE_SPEED, FIRE_TEXTURE_KEY, GAMEPLAY_DEPTH } from './constants';
+import { destroyWhere } from './groupUtils';
 
 /** Цель, которую может поразить снаряд огня (враг или препятствие). */
 export interface FireTarget {
@@ -41,14 +42,7 @@ export class FireField {
 
   /** Убирает снаряды, улетевшие за верхний край экрана. */
   update(): void {
-    const children = this.group.getChildren();
-    // Обход в обратном порядке: удаление не сдвигает ещё не просмотренные элементы.
-    for (let i = children.length - 1; i >= 0; i -= 1) {
-      const fire = children[i] as Phaser.Physics.Arcade.Image;
-      if (fire.y < -fire.displayHeight) {
-        fire.destroy();
-      }
-    }
+    destroyWhere(this.group, (fire) => fire.y < -fire.displayHeight);
   }
 
   /**

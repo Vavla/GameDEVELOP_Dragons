@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { HitMask, masksOverlap } from './HitMask';
+import { findOverlapping, MaskCache } from './HitMask';
+import { destroyWhere } from './groupUtils';
 import {
   ANGRY_DRAGON_TEXTURE_KEY,
   ENEMY_BREATH_DELAY,
@@ -26,7 +27,7 @@ export class EnemyField implements FireTarget {
   private readonly group: Phaser.Physics.Arcade.Group;
   /** Снаряды вражеского дыхания (летят вниз). */
   private readonly breathGroup: Phaser.Physics.Arcade.Group;
-  private readonly masks = new Map<string, HitMask>();
+  private readonly masks: MaskCache;
   private specs: EnemySpawn[] = [];
   private spawned: boolean[] = [];
   private baseSpeed = 0;
@@ -35,6 +36,7 @@ export class EnemyField implements FireTarget {
     this.scene = scene;
     this.group = scene.physics.add.group();
     this.breathGroup = scene.physics.add.group();
+    this.masks = new MaskCache(scene);
   }
 
   /** Задаёт врагов уровня и скорость препятствий, от которой считается скорость врага. */
@@ -55,36 +57,28 @@ export class EnemyField implements FireTarget {
       this.spawn(spec, playerX, elapsed);
     });
 
+    // Сначала убираем улетевших вниз, затем дышащие враги делают выдох.
+    destroyWhere(this.group, (enemy) => enemy.y > this.scene.scale.height + enemy.displayHeight);
     this.group.getChildren().forEach((child) => {
       const enemy = child as Phaser.Physics.Arcade.Image;
-      if (enemy.y > this.scene.scale.height + enemy.displayHeight) {
-        enemy.destroy();
-        return;
-      }
       if (enemy.getData('breathes') === true) {
         this.tryBreathe(enemy, elapsed);
       }
     });
 
-    this.breathGroup.getChildren().forEach((child) => {
-      const breath = child as Phaser.Physics.Arcade.Image;
-      if (breath.y > this.scene.scale.height + breath.displayHeight) {
-        breath.destroy();
-      }
-    });
+    destroyWhere(
+      this.breathGroup,
+      (breath) => breath.y > this.scene.scale.height + breath.displayHeight,
+    );
   }
 
   /** Проверяет столкновение драконов с игроком по маскам видимых пикселей. */
   hitPlayer(player: Phaser.GameObjects.Image): Phaser.Physics.Arcade.Image | null {
-    const playerMask = this.getMask(player.texture.key);
-    for (const child of this.group.getChildren()) {
-      const enemy = child as Phaser.Physics.Arcade.Image;
-      const enemyMask = this.getMask(enemy.texture.key);
-      if (masksOverlap(player, playerMask, enemy, enemyMask)) {
-        return enemy;
-      }
-    }
-    return null;
+    return findOverlapping(
+      this.group.getChildren() as Phaser.Physics.Arcade.Image[],
+      this.masks,
+      player,
+    );
   }
 
   /**
@@ -92,21 +86,26 @@ export class EnemyField implements FireTarget {
    * Возвращает true, если игрок получил урон дыхания.
    */
   breathHitPlayer(player: Phaser.GameObjects.Image): boolean {
-    const playerMask = this.getMask(player.texture.key);
-    for (const child of this.breathGroup.getChildren()) {
-      const breath = child as Phaser.Physics.Arcade.Image;
-      const breathMask = this.getMask(breath.texture.key);
-      if (masksOverlap(player, playerMask, breath, breathMask)) {
-        breath.destroy();
-        return true;
-      }
+    const breath = findOverlapping(
+      this.breathGroup.getChildren() as Phaser.Physics.Arcade.Image[],
+      this.masks,
+      player,
+    );
+    if (!breath) {
+      return false;
     }
-    return false;
+    breath.destroy();
+    return true;
   }
 
   /** Убирает конкретного дракона (например, после столкновения). */
   remove(enemy: Phaser.Physics.Arcade.Image): void {
     enemy.destroy();
+  }
+
+  /** Сколько врагов сейчас на поле (для метрик). */
+  get count(): number {
+    return this.group.getChildren().length;
   }
 
   /**
@@ -115,16 +114,16 @@ export class EnemyField implements FireTarget {
    * засчитывается при касании любой части дракона, а не только центра.
    */
   hitByProjectile(projectile: Phaser.GameObjects.Image): boolean {
-    const projectileMask = this.getMask(projectile.texture.key);
-    for (const child of this.group.getChildren()) {
-      const enemy = child as Phaser.Physics.Arcade.Image;
-      const enemyMask = this.getMask(enemy.texture.key);
-      if (masksOverlap(projectile, projectileMask, enemy, enemyMask)) {
-        enemy.destroy();
-        return true;
-      }
+    const enemy = findOverlapping(
+      this.group.getChildren() as Phaser.Physics.Arcade.Image[],
+      this.masks,
+      projectile,
+    );
+    if (!enemy) {
+      return false;
     }
-    return false;
+    enemy.destroy();
+    return true;
   }
 
   /**
@@ -148,15 +147,7 @@ export class EnemyField implements FireTarget {
    * Возвращает число убранных снарядов — столько попаданий сдержал щит.
    */
   clearCoveredBreath(isCovered: (breath: Phaser.GameObjects.Image) => boolean): number {
-    let removed = 0;
-    for (const child of [...this.breathGroup.getChildren()]) {
-      const breath = child as Phaser.Physics.Arcade.Image;
-      if (isCovered(breath)) {
-        breath.destroy();
-        removed += 1;
-      }
-    }
-    return removed;
+    return destroyWhere(this.breathGroup, isCovered);
   }
 
   /**
@@ -164,12 +155,7 @@ export class EnemyField implements FireTarget {
    * в препятствие). Разрушение самого препятствия выполняет predicate.
    */
   removeBreathsWhere(predicate: (breath: Phaser.GameObjects.Image) => boolean): void {
-    for (const child of [...this.breathGroup.getChildren()]) {
-      const breath = child as Phaser.Physics.Arcade.Image;
-      if (predicate(breath)) {
-        breath.destroy();
-      }
-    }
+    destroyWhere(this.breathGroup, predicate);
   }
 
   /** Полная очистка перед новым уровнем. */
@@ -231,13 +217,4 @@ export class EnemyField implements FireTarget {
     breath.setPosition(enemy.x, enemy.y + enemy.displayHeight / 2 + breath.displayHeight / 2);
   }
 
-  /** Возвращает маску текстуры, строя её при первом обращении. */
-  private getMask(textureKey: string): HitMask {
-    let mask = this.masks.get(textureKey);
-    if (!mask) {
-      mask = new HitMask(this.scene, textureKey);
-      this.masks.set(textureKey, mask);
-    }
-    return mask;
-  }
 }

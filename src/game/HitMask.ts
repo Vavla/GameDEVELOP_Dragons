@@ -106,3 +106,42 @@ export function masksOverlap(
   }
   return false;
 }
+
+/**
+ * Кэш масок текстур: одна маска на текстуру, строится при первом обращении.
+ * Избавляет подсистемы поля от повторяющегося приватного `getMask`.
+ */
+export class MaskCache {
+  private readonly masks = new Map<string, HitMask>();
+
+  constructor(private readonly scene: Phaser.Scene) {}
+
+  /** Возвращает маску текстуры, строя её при первом обращении. */
+  get(textureKey: string): HitMask {
+    let mask = this.masks.get(textureKey);
+    if (!mask) {
+      mask = new HitMask(this.scene, textureKey);
+      this.masks.set(textureKey, mask);
+    }
+    return mask;
+  }
+}
+
+/**
+ * Первый объект из списка, чьи видимые пиксели пересекаются с target.
+ * Общий путь проверки столкновений по маскам для препятствий и врагов.
+ */
+export function findOverlapping<T extends Phaser.GameObjects.Image>(
+  targets: T[],
+  masks: MaskCache,
+  target: Phaser.GameObjects.Image,
+): T | null {
+  const targetMask = masks.get(target.texture.key);
+  for (const item of targets) {
+    const itemMask = masks.get(item.texture.key);
+    if (masksOverlap(target, targetMask, item, itemMask)) {
+      return item;
+    }
+  }
+  return null;
+}

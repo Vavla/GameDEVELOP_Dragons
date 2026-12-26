@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { HUD_TOP_Y, HUD_MARGIN } from './constants';
 
 /** Действия экранных кнопок, которые сцена выполняет по нажатию. */
 export interface TouchCallbacks {
@@ -29,10 +28,11 @@ const BUTTON_FILL = 0x1e293b;
 const BUTTON_STROKE = 0xfacc15;
 const LABEL_COLOR = '#ffffff';
 
-/** Отступы кнопок действий от правого нижнего угла экрана (пикселей). */
-const ACTION_RIGHT_X = 74;
-const ACTION_FIRE_Y_OFFSET = 160;
-const ACTION_SHIELD_Y_OFFSET = 64;
+/** Отступ кнопок правого столбика от правого и нижнего края экрана (пикселей). */
+const COLUMN_EDGE_MARGIN = 16;
+
+/** Вертикальный зазор между кнопками правого столбика (пикселей). */
+const BUTTON_GAP = 12;
 
 /**
  * Определяет устройство с грубым указателем (палец): на нём показываем
@@ -50,8 +50,9 @@ export function isTouchDevice(scene: Phaser.Scene): boolean {
 
 /**
  * Экранные кнопки для тач-устройств: «Огонь» и «Щит» справа внизу и кнопка
- * паузы. Движение на тач-устройствах выполняет свайп-импульс (SwipeControls),
- * а не кнопки направления, поэтому D-pad здесь не нужен.
+ * паузы в правом нижнем углу. Движение на тач-устройствах выполняет жест
+ * (SwipeControls или FingerFollowControls), а не кнопки направления,
+ * поэтому D-pad здесь не нужен.
  */
 export class TouchControls {
   constructor(scene: Phaser.Scene, callbacks: TouchCallbacks) {
@@ -60,21 +61,21 @@ export class TouchControls {
 
     const { width, height } = scene.scale;
 
-    this.createActionButton(
+    // Кнопка паузы стоит в нижнем правом углу, «Огонь» и «Щит» — столбиком над ней:
+    // кнопки не наезжают друг на друга и не перекрывают иконку меню вверху экрана.
+    const actionX = width - COLUMN_EDGE_MARGIN - ACTION_RADIUS;
+    const pauseY = height - COLUMN_EDGE_MARGIN - PAUSE_SIZE / 2;
+    const shieldY = pauseY - PAUSE_SIZE / 2 - BUTTON_GAP - ACTION_RADIUS;
+    const fireY = shieldY - ACTION_RADIUS * 2 - BUTTON_GAP;
+
+    this.createActionButton(scene, actionX, fireY, 'Огонь', callbacks.onFire);
+    this.createActionButton(scene, actionX, shieldY, 'Щит', callbacks.onShield);
+    this.createPauseButton(
       scene,
-      width - ACTION_RIGHT_X,
-      height - ACTION_FIRE_Y_OFFSET,
-      'Огонь',
-      callbacks.onFire,
+      width - COLUMN_EDGE_MARGIN - PAUSE_SIZE / 2,
+      pauseY,
+      callbacks.onPause,
     );
-    this.createActionButton(
-      scene,
-      width - ACTION_RIGHT_X,
-      height - ACTION_SHIELD_Y_OFFSET,
-      'Щит',
-      callbacks.onShield,
-    );
-    this.createPauseButton(scene, width - HUD_MARGIN - PAUSE_SIZE / 2, HUD_TOP_Y, callbacks.onPause);
   }
 
   /** Кнопка действия («Огонь»/«Щит»): одиночное нажатие по pointerdown. */
@@ -96,7 +97,7 @@ export class TouchControls {
     button.on('pointerupoutside', () => button.setAlpha(BUTTON_ALPHA));
   }
 
-  /** Кнопка паузы вверху справа, рядом с иконкой меню: выше оверлея паузы. */
+  /** Кнопка паузы в правом нижнем углу: выше оверлея паузы, чтобы её можно было снять. */
   private createPauseButton(scene: Phaser.Scene, x: number, y: number, onPause: () => void): void {
     const button = this.createCircle(scene, x, y, PAUSE_SIZE / 2, PAUSE_DEPTH);
     this.addLabel(scene, x, y, 'II', 20, PAUSE_DEPTH + 1);

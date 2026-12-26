@@ -12,6 +12,7 @@ import {
   ROWS,
   rowSpacingFor,
 } from './constants';
+import { destroyWhere } from './groupUtils';
 
 /**
  * Подсистема монет: с 4-го уровня раскидывает монеты в промежутках между
@@ -47,12 +48,7 @@ export class CoinField {
 
   /** Удаляет монеты, улетевшие за нижний край экрана. */
   update(): void {
-    this.group.getChildren().forEach((child) => {
-      const coin = child as Phaser.Physics.Arcade.Image;
-      if (coin.y > this.scene.scale.height + COIN_SIZE) {
-        coin.destroy();
-      }
-    });
+    destroyWhere(this.group, (coin) => coin.y > this.scene.scale.height + COIN_SIZE);
   }
 
   /** Собирает монеты, пересекающиеся с драконом; возвращает их количество. */
