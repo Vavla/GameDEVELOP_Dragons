@@ -91,20 +91,25 @@ export class Tutorial {
     if (this.rulesPanel) return;
 
     const { width, height } = this.scene.scale;
+    // Панель не вылезает за узкое портретное поле; на компактном поле
+    // уменьшаем шрифты и переносим текст по ширине панели.
+    const panelWidth = Math.min(560, width - 40);
+    const panelHeight = Math.min(260, Math.round(height * 0.4));
+    const compact = panelWidth < 560;
 
     const dim = this.scene.add
       .rectangle(width / 2, height / 2, width, height, 0x000000, 0.55)
       .setInteractive();
 
     const panel = this.scene.add
-      .rectangle(width / 2, height / 2, 560, 260, 0x1e293b, 0.98)
+      .rectangle(width / 2, height / 2, panelWidth, panelHeight, 0x1e293b, 0.98)
       .setStrokeStyle(2, 0xfacc15)
       .setInteractive();
 
     const title = this.scene.add
-      .text(width / 2, height / 2 - 85, 'Как играть', {
+      .text(width / 2, height / 2 - panelHeight / 2 + 30, 'Как играть', {
         fontFamily: 'Georgia, serif',
-        fontSize: '32px',
+        fontSize: compact ? '24px' : '32px',
         fontStyle: 'bold',
         color: '#facc15',
       })
@@ -117,18 +122,19 @@ export class Tutorial {
         'Стрелки или WASD — двигать дракона\nУклоняйся от кристаллов\nДолети до финиша за 30 секунд',
         {
           fontFamily: 'system-ui, sans-serif',
-          fontSize: '20px',
+          fontSize: compact ? '16px' : '20px',
           color: '#ffffff',
           align: 'center',
           lineSpacing: 8,
+          wordWrap: { width: panelWidth - 40, useAdvancedWrap: true },
         },
       )
       .setOrigin(0.5);
 
     const button = this.scene.add
-      .text(width / 2, height / 2 + 82, 'Полетели', {
+      .text(width / 2, height / 2 + panelHeight / 2 - 36, 'Полетели', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '22px',
+        fontSize: compact ? '18px' : '22px',
         color: '#ffffff',
         backgroundColor: '#334155',
         padding: { x: 24, y: 6 },

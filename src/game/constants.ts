@@ -1,5 +1,27 @@
+import { LAYOUT } from './layout';
+
 /** Скорость движения дракона (пикселей в секунду). */
 export const PLAYER_SPEED = 310;
+
+/**
+ * Параметры свайп-импульса (управление на тач-устройствах).
+ * Жест задаёт дракону скорость, которая затем плавно затухает.
+ */
+
+/** Минимальная длина свайпа, ниже которой жест игнорируется (пикселей). */
+export const SWIPE_MIN_DISTANCE = 20;
+
+/** Множитель длины свайпа в начальную скорость импульса. */
+export const SWIPE_IMPULSE_SCALE = 7;
+
+/** Максимальная скорость импульса от свайпа (пикселей в секунду). */
+export const SWIPE_MAX_SPEED = 950;
+
+/** Коэффициент экспоненциального затухания импульса (1/сек). */
+export const SWIPE_DAMPING = 6;
+
+/** Скорость, ниже которой импульс считается погасшим (пикселей в секунду). */
+export const SWIPE_STOP_SPEED = 25;
 
 /** Цена усиления «Ускорение 1,5x» в «Драконьей лавке». */
 export const SPEED_BOOST_PRICE = 10;
@@ -26,7 +48,7 @@ export const FIRE_SHOTS = 5;
 export const SHOP_UNLOCK_LEVEL = 15;
 
 /** Целевая ширина дракона на экране (пикселей). */
-export const PLAYER_TARGET_WIDTH = 350;
+export const PLAYER_TARGET_WIDTH = LAYOUT.playerWidth;
 
 /** Минимальный непрерывный пустой отрезок в ряду препятствий (равен ширине дракона). */
 export const MIN_ROW_FREE_WIDTH = PLAYER_TARGET_WIDTH;
@@ -45,10 +67,10 @@ export const COINS_PER_LEVEL_DAMAGED = 5;
 export const BASE_OBSTACLES = 10;
 
 /** Радиус препятствия. */
-export const OBSTACLE_SIZE = 90;
+export const OBSTACLE_SIZE = LAYOUT.obstacleSize;
 
 /** Диаметр препятствия (для проверки 2/3 ряда). */
-export const OBSTACLE_DIAMETER = OBSTACLE_SIZE * 2;
+export const OBSTACLE_DIAMETER = LAYOUT.obstacleDiameter;
 
 /** Максимальная доля ширины ряда, которую могут занимать препятствия. */
 export const MAX_ROW_OCCUPANCY = 2 / 3;
@@ -69,37 +91,37 @@ export const FINISH_QUIET_SECONDS = 3;
 export const HIT_FREEZE_MS = 350;
 
 /** Стартовая позиция дракона по X. */
-export const START_X = 480;
+export const START_X = LAYOUT.startX;
 
 /** Стартовая позиция дракона по Y. */
-export const START_Y = 520;
+export const START_Y = LAYOUT.startY;
 
 /** Линия финиша (появляется сверху после 40 секунд). */
-export const FINISH_Y = 40;
+export const FINISH_Y = LAYOUT.finishY;
 
 /** Лимит попыток размещения препятствия в ряду. */
 export const MAX_PLACEMENT_ATTEMPTS = 300;
 
 /** Минимальный X для препятствий. */
-export const OBSTACLE_MIN_X = 60;
+export const OBSTACLE_MIN_X = LAYOUT.obstacleMinX;
 
 /** Максимальный X для препятствий. */
-export const OBSTACLE_MAX_X = 900;
+export const OBSTACLE_MAX_X = LAYOUT.obstacleMaxX;
 
 /** Вертикальная позиция заголовка на стартовом экране (пикселей). */
-export const MENU_TITLE_Y = 230;
+export const MENU_TITLE_Y = LAYOUT.menuTitleY;
 
 /** Отступ от заголовка до первой кнопки стартового экрана (пикселей). */
-export const MENU_TITLE_BUTTON_GAP = 20;
+export const MENU_TITLE_BUTTON_GAP = LAYOUT.menuTitleButtonGap;
 
 /** Отступ между кнопками стартового экрана (пикселей). */
-export const MENU_BUTTON_GAP = 30;
+export const MENU_BUTTON_GAP = LAYOUT.menuButtonGap;
 
 /** Ключ текстуры летящего дракона-врага. */
 export const ANGRY_DRAGON_TEXTURE_KEY = 'angry-dragon';
 
 /** Целевая ширина летящего дракона-врага на экране (пикселей). */
-export const ENEMY_DRAGON_WIDTH = 180;
+export const ENEMY_DRAGON_WIDTH = LAYOUT.enemyDragonWidth;
 
 /** Сколько жизней отнимает столкновение с летящим драконом. */
 export const ENEMY_DRAGON_DAMAGE = 2;
@@ -186,22 +208,22 @@ export const CLOUD_MIN_SCALE = 0.8;
 export const CLOUD_MAX_SCALE = 1.8;
 
 /** Ширина переноса подсказки внизу игрового экрана. */
-export const HINT_WRAP_WIDTH = 600;
+export const HINT_WRAP_WIDTH = LAYOUT.hintWrapWidth;
 
 /** Размер иконок в HUD (пикселей). */
-export const HUD_ICON_SIZE = 45;
+export const HUD_ICON_SIZE = LAYOUT.hudIconSize;
 
 /** Отступ между иконкой и числом в HUD (пикселей). */
-export const HUD_ICON_GAP = 8;
+export const HUD_ICON_GAP = LAYOUT.hudIconGap;
 
 /** Отступ строки HUD от правого верхнего края экрана (пикселей). */
-export const HUD_MARGIN = 24;
+export const HUD_MARGIN = LAYOUT.hudMargin;
 
 /** Вертикальная позиция строки HUD в правом верхнем углу (пикселей). */
-export const HUD_TOP_Y = 34;
+export const HUD_TOP_Y = LAYOUT.hudTopY;
 
 /** Отступ между группами «уровень», «жизни», «монеты», «меню» (пикселей). */
-export const HUD_ITEM_GAP = 18;
+export const HUD_ITEM_GAP = LAYOUT.hudItemGap;
 
 /** Текст памятки «Правила» в меню внутри игры: управление и основные правила. */
 export const RULES_TEXT =
@@ -278,7 +300,7 @@ export const ENEMY_DEPTH = 3;
 export const SHIELD_TEXTURE_KEY = 'player-shield';
 
 /** Высота выпуклости щита (пикселей). */
-export const SHIELD_HEIGHT = 70;
+export const SHIELD_HEIGHT = LAYOUT.shieldHeight;
 
 /** Прозрачность щита. */
 export const SHIELD_ALPHA = 0.35;
@@ -296,7 +318,7 @@ export const TUTORIAL_LEVEL = 1;
 export const TUTORIAL_ARROW_MS = 3000;
 
 /** Смещение стрелок обучения от края дракона (пикселей). */
-export const TUTORIAL_ARROW_OFFSET = 40;
+export const TUTORIAL_ARROW_OFFSET = LAYOUT.tutorialArrowOffset;
 
 /** Количество монет, после накопления которых начинается вторая фаза. */
 export const PHASE_2_COINS = 10;
@@ -309,7 +331,7 @@ export const PHASE_2_MULTIPLIER = 1.2;
  * Больше двух не помещается вместе с проходом шириной с дракона:
  * 3 × 180 = 540 px, а свободного места остаётся 840 − 540 = 300 < 350.
  */
-export const MAX_OBSTACLES_PER_ROW = 2;
+export const MAX_OBSTACLES_PER_ROW = LAYOUT.maxObstaclesPerRow;
 
 /** Уровень, с которого в полёте появляются монеты для сбора. */
 export const COIN_PICKUPS_START_LEVEL = 4;
@@ -321,7 +343,7 @@ export const COIN_PICKUPS_PER_LEVEL = 5;
 export const COIN_TEXTURE_KEY = 'coin';
 
 /** Размер монеты на экране (пикселей). */
-export const COIN_SIZE = 50;
+export const COIN_SIZE = LAYOUT.coinSize;
 
 /** Сколько монет начисляет одна собранная монета. */
 export const COIN_VALUE = 1;

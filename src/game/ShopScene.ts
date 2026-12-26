@@ -48,13 +48,11 @@ const COLOR_BUTTON_BG_HOVER = '#475569';
 const COLOR_LOCKED = '#64748b';
 const COLOR_LOCKED_BG = '#1e293b';
 
-/** Размеры карточки и шаг между ними в горизонтальном слайдере. */
-const CARD_WIDTH = 600;
-const CARD_HEIGHT = 250;
-const CARD_PITCH = 640;
-/** Центр активной карточки на экране. */
-const SLIDER_CENTER_X = 480;
-const SLIDER_CENTER_Y = 330;
+/** Размеры карточки и шаг между ними в горизонтальном слайдере (максимум). */
+const CARD_WIDTH_MAX = 600;
+const CARD_HEIGHT_MAX = 250;
+/** Отступ между карточками в слайдере. */
+const CARD_GAP = 40;
 /** Прозрачность неактивной (подглядывающей) карточки. */
 const CARD_INACTIVE_ALPHA = 0.5;
 /** Длительность сдвига слайдера (мс). */
@@ -81,6 +79,13 @@ export class ShopScene extends Phaser.Scene {
   private cards: ShopCard[] = [];
   /** Индекс карточки, стоящей сейчас в центре. */
   private activeIndex = 0;
+
+  /** Геометрия слайдера, рассчитанная под текущее поле (create). */
+  private cardWidth = CARD_WIDTH_MAX;
+  private cardHeight = CARD_HEIGHT_MAX;
+  private cardPitch = CARD_WIDTH_MAX + CARD_GAP;
+  private sliderCenterX = 480;
+  private sliderCenterY = 330;
 
   constructor() {
     super('ShopScene');
@@ -118,22 +123,31 @@ export class ShopScene extends Phaser.Scene {
 
   create(): void {
     const { width, height } = this.scale;
+    // Геометрия слайдера под текущее поле: на узком портрете карточка уже.
+    this.cardWidth = Math.min(CARD_WIDTH_MAX, width - 40);
+    this.cardHeight = Math.min(CARD_HEIGHT_MAX, Math.round(this.cardWidth * 0.42));
+    this.cardPitch = this.cardWidth + CARD_GAP;
+    this.sliderCenterX = width / 2;
+    this.sliderCenterY = height * 0.46;
+
+    const compact = width < 640;
+
     this.cameras.main.setBackgroundColor('#0f172a');
     this.activeIndex = 0;
 
     this.add
-      .text(width / 2, 60, 'Драконья лавка', {
+      .text(width / 2, compact ? 40 : 60, 'Драконья лавка', {
         fontFamily: 'Georgia, serif',
-        fontSize: '48px',
+        fontSize: compact ? '34px' : '48px',
         fontStyle: 'bold',
         color: '#facc15',
       })
       .setOrigin(0.5);
 
     this.coinsText = this.add
-      .text(width / 2, 108, '', {
+      .text(width / 2, compact ? 78 : 108, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '22px',
+        fontSize: compact ? '18px' : '22px',
         color: '#ffffff',
       })
       .setOrigin(0.5);
@@ -146,20 +160,23 @@ export class ShopScene extends Phaser.Scene {
       return card;
     });
 
-    this.leftArrow = this.createArrow(40, SLIDER_CENTER_Y, '◀', () => this.slideTo(this.activeIndex - 1));
-    this.rightArrow = this.createArrow(width - 40, SLIDER_CENTER_Y, '▶', () =>
+    const arrowInset = compact ? 24 : 40;
+    this.leftArrow = this.createArrow(arrowInset, this.sliderCenterY, '◀', () =>
+      this.slideTo(this.activeIndex - 1),
+    );
+    this.rightArrow = this.createArrow(width - arrowInset, this.sliderCenterY, '▶', () =>
       this.slideTo(this.activeIndex + 1),
     );
 
     this.statusText = this.add
-      .text(width / 2, 470, '', {
+      .text(width / 2, this.sliderCenterY + this.cardHeight / 2 + 40, '', {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: '18px',
+        fontSize: compact ? '16px' : '18px',
         color: '#93c5fd',
       })
       .setOrigin(0.5);
 
-    this.createBackButton(width / 2, height - 52);
+    this.createBackButton(width / 2, height - (compact ? 40 : 52));
     this.registerKeyNavigation();
     this.refreshAll();
   }
@@ -167,14 +184,14 @@ export class ShopScene extends Phaser.Scene {
   /** Карточка товара: заголовок, описание, цена и кнопка покупки. */
   private createItemCard(index: number, item: ShopItem): ShopCard {
     const card = this.add
-      .rectangle(0, 0, CARD_WIDTH, CARD_HEIGHT, 0x1e293b, 0.98)
+      .rectangle(0, 0, this.cardWidth, this.cardHeight, 0x1e293b, 0.98)
       .setStrokeStyle(2, 0xfacc15);
     // Клик по карточке (в том числе по её подглядывающему краю) ставит её в центр.
     card.setInteractive({ useHandCursor: true });
     card.on('pointerdown', () => this.slideTo(index));
 
     const titleText = this.add
-      .text(0, -44, item.title, {
+      .text(0, -this.cardHeight * 0.28, item.title, {
         fontFamily: 'Georgia, serif',
         fontSize: '24px',
         fontStyle: 'bold',
@@ -183,17 +200,18 @@ export class ShopScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const descText = this.add
-      .text(0, -12, item.description, {
+      .text(0, 0, item.description, {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '15px',
         color: COLOR_DESC,
         align: 'center',
         lineSpacing: 4,
+        wordWrap: { width: this.cardWidth - 40, useAdvancedWrap: true },
       })
       .setOrigin(0.5);
 
     const priceText = this.add
-      .text(0, 18, `Цена: ${item.price} монет`, {
+      .text(0, this.cardHeight * 0.22, `Цена: ${item.price} монет`, {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '16px',
         color: COLOR_PRICE,
@@ -201,7 +219,7 @@ export class ShopScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const button = this.add
-      .text(0, 48, 'Купить', {
+      .text(0, this.cardHeight * 0.36, 'Купить', {
         fontFamily: 'system-ui, sans-serif',
         fontSize: '18px',
         color: COLOR_BUTTON,
@@ -210,13 +228,11 @@ export class ShopScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const container = this.add.container(SLIDER_CENTER_X + index * CARD_PITCH, SLIDER_CENTER_Y, [
-      card,
-      titleText,
-      descText,
-      priceText,
-      button,
-    ]);
+    const container = this.add.container(
+      this.sliderCenterX + index * this.cardPitch,
+      this.sliderCenterY,
+      [card, titleText, descText, priceText, button],
+    );
 
     const refresh = (active: boolean): void => {
       container.setAlpha(active ? 1 : CARD_INACTIVE_ALPHA);
@@ -286,7 +302,7 @@ export class ShopScene extends Phaser.Scene {
     this.activeIndex = clamped;
     this.tweens.add({
       targets: this.slider,
-      x: -clamped * CARD_PITCH,
+      x: -clamped * this.cardPitch,
       duration: SLIDE_DURATION_MS,
       ease: 'Cubic.easeOut',
     });

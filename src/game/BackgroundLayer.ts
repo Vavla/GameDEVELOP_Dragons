@@ -31,13 +31,19 @@ export class BackgroundLayer {
    * Зеркальная плитка стыкуется с обычной «цвет в цвет», поэтому шва не видно.
    */
   private createTiles(): void {
-    const { width } = this.scene.scale;
+    const { width, height } = this.scene.scale;
     const source = this.scene.textures.get('background').getSourceImage();
+    const sourceWidth = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
     const sourceHeight = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+    // Масштаб «cover»: плитка не меньше поля по обеим осям, поэтому фон
+    // заполняет экран в любом профиле и не оставляет пустых полос при прокрутке.
+    const scale = Math.max(width / sourceWidth, height / sourceHeight);
+    const tileHeight = sourceHeight * scale;
     for (let i = 0; i < BACKGROUND_TILES; i++) {
       this.tiles.push(
         this.scene.add
-          .image(width / 2, sourceHeight / 2 - i * sourceHeight, 'background')
+          .image(width / 2, tileHeight / 2 - i * tileHeight, 'background')
+          .setScale(scale)
           .setFlipY(i % 2 === 1)
           .setDepth(-1),
       );
