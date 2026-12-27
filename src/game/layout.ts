@@ -29,6 +29,8 @@ export interface Layout {
   /** Стартовая позиция дракона. */
   startX: number;
   startY: number;
+  /** Количество вертикальных линий поля: свайп смещает дракона на одну линию. */
+  lineCount: number;
   /** Линия финиша по Y. */
   finishY: number;
   /** Размер монеты на экране. */
@@ -108,6 +110,9 @@ function buildLayout(): Layout {
       maxObstaclesPerRow: computeMaxObstaclesPerRow(960, obstacleDiameter, 350),
       startX: 480,
       startY: 520,
+      // Линии движения: 7 колонок по ~137 px — дракон шириной 350 px
+      // занимает две соседние линии, свайп сдвигает его на одну.
+      lineCount: 7,
       finishY: 40,
       coinSize: 50,
       enemyDragonWidth: 180,
@@ -144,6 +149,9 @@ function buildLayout(): Layout {
     maxObstaclesPerRow: computeMaxObstaclesPerRow(PORTRAIT_WIDTH, obstacleDiameter, playerWidth),
     startX: PORTRAIT_WIDTH / 2,
     startY: height - 150,
+    // Линии движения: 5 колонок по 108 px; дракон шириной 200 px
+    // занимает две соседние линии, свайп сдвигает его на одну.
+    lineCount: 5,
     finishY: 60,
     coinSize: 40,
     enemyDragonWidth: 120,
