@@ -156,7 +156,7 @@ function buildLayout(): Layout {
     hintWrapWidth: PORTRAIT_WIDTH - 40,
     menuTitleY: Math.round(height * 0.22),
     menuTitleButtonGap: 20,
-    menuButtonGap: 20,
+    menuButtonGap: 32,
     tutorialArrowOffset: 28,
   };
 }
