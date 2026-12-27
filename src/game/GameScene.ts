@@ -15,7 +15,6 @@ import fireUrl from './pictures/fire.webp';
 import { BackgroundLayer } from './BackgroundLayer';
 import { CoinField } from './CoinField';
 import { EnemyField } from './EnemyField';
-import { FingerFollowControls } from './FingerFollowControls';
 import { FireField } from './FireField';
 import { Hud } from './Hud';
 import { attachLoadingBar } from './LoadingBar';
@@ -24,7 +23,6 @@ import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
 import { Shield } from './Shield';
-import { SwipeControls } from './SwipeControls';
 import { isPortrait } from './layout';
 import { isTouchDevice, TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
@@ -178,20 +176,7 @@ export class GameScene extends Phaser.Scene {
         onPause: () => this.togglePause(),
       });
     }
-    this.player = new Player(this, this.wasd, this.cursors);
-    // Управление на тач-устройствах: в вертикальном профиле дракон движется
-    // за пальцем, в горизонтальном — свайп-импульсом.
-    if (isTouchDevice(this)) {
-      if (isPortrait()) {
-        new FingerFollowControls(this, () => this.isGameplayActive(), (dx, dy) =>
-          this.player.moveBy(dx, dy),
-        );
-      } else {
-        new SwipeControls(this, () => this.isGameplayActive(), (dx, dy) =>
-          this.player.applySwipeImpulse(dx, dy),
-        );
-      }
-    }
+    this.player = new Player(this, this.wasd, this.cursors, this.touchControls?.state);
     this.createFinishBand();
     this.hud = new Hud(this, {
       onMenuOpen: () => this.handleMenuOpen(),
@@ -398,9 +383,10 @@ export class GameScene extends Phaser.Scene {
     this.persistProgress();
   }
 
-  /** Обновляет список остатков снаряжения в HUD. */
+  /** Обновляет список остатков снаряжения в HUD и видимость экранных кнопок. */
   private refreshInventory(): void {
     this.hud.setInventory(this.speedBoostLevelsLeft, this.shieldHitsLeft, this.fireShotsLeft);
+    this.touchControls?.setInventory(this.shieldHitsLeft, this.fireShotsLeft);
   }
 
   /** Пишет уровень, монеты и остаток купленного улучшения в localStorage. */
