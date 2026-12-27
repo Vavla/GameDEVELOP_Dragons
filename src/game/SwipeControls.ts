@@ -3,7 +3,8 @@ import { SWIPE_MIN_DISTANCE } from './constants';
 
 /**
  * Управление свайпами: экран условно поделён на вертикальные линии,
- * и свайп смещает дракона на одну линию (с ускорением перелёт быстрее).
+ * и после отпускания пальца дракон смещается на столько линий,
+ * сколько прошёл палец (расстояние жеста пересчитывает Player).
  *
  * Жест засчитывается по доминирующей оси: горизонтальный свайп — сдвиг
  * по линиям, вертикальный — сдвиг вверх/вниз на четверть экрана. Свайп,
@@ -18,8 +19,8 @@ export class SwipeControls {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly canSwipe: () => boolean,
-    /** Направление горизонтального свайпа: +1 вправо, -1 влево. */
-    private readonly onSwipeDirection: (direction: number) => void,
+    /** Горизонтальное расстояние жеста в пикселях: + вправо, − влево. */
+    private readonly onSwipeHorizontal: (distanceX: number) => void,
     private readonly onSwipeVertical: (up: boolean) => void,
   ) {
     scene.input.on('pointerdown', this.onPointerDown, this);
@@ -54,7 +55,7 @@ export class SwipeControls {
 
     // Направление выбирает доминирующая ось жеста.
     if (Math.abs(dx) >= Math.abs(dy)) {
-      this.onSwipeDirection(dx > 0 ? 1 : -1);
+      this.onSwipeHorizontal(dx);
     } else {
       this.onSwipeVertical(dy < 0);
     }

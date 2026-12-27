@@ -179,12 +179,12 @@ export class GameScene extends Phaser.Scene {
     }
     this.player = new Player(this, this.wasd, this.cursors);
     // Свайпы работают на всех тач-устройствах: горизонтальный жест смещает
-    // дракона на одну вертикальную линию поля, вертикальный — вверх/вниз.
+    // дракона на столько линий, сколько прошёл палец; вертикальный — вверх/вниз.
     if (isTouchDevice(this)) {
       new SwipeControls(
         this,
         () => this.isGameplayActive(),
-        (direction) => this.player.moveByLines(direction),
+        (distanceX) => this.player.moveBySwipe(distanceX),
         (up) => this.player.moveVertically(up),
       );
     }
