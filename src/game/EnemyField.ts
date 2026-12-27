@@ -12,6 +12,7 @@ import {
   ENEMY_DEPTH,
   ENEMY_DRAGON_WIDTH,
   FIRE_TEXTURE_KEY,
+  LINE_COUNT,
 } from './constants';
 import type { FireTarget } from './FireField';
 import type { EnemySpawn } from './levels';
@@ -48,7 +49,8 @@ export class EnemyField implements FireTarget {
 
   /**
    * Спавнит врагов, чьё время наступило, двигает их дыхание и убирает всё,
-   * что улетело за нижний край. Враги выходят напротив дракона игрока (по его X).
+   * что улетело за нижний край. Враги выходят на одной из вертикальных
+   * линий поля (случайная линия вблизи X дракона игрока).
    */
   update(elapsed: number, duration: number, playerX: number): void {
     this.specs.forEach((spec, index) => {
@@ -166,12 +168,22 @@ export class EnemyField implements FireTarget {
     this.spawned = [];
   }
 
-  /** Создаёт драконов одного задания сверху экрана, напротив дракона игрока. */
+  /**
+   * X-центр случайной линии поля рядом с X дракона игрока: враг выходит
+   * на одной из вертикальных линий (линия — ширина поля / LINE_COUNT).
+   */
+  private lineXNear(playerX: number): number {
+    const lineWidth = this.scene.scale.width / LINE_COUNT;
+    const line = Phaser.Math.Clamp(Math.round(playerX / lineWidth - 0.5), 0, LINE_COUNT - 1);
+    return lineWidth * (line + 0.5);
+  }
+
+  /** Создаёт драконов одного задания сверху экрана на случайной линии поля. */
   private spawn(spec: EnemySpawn, playerX: number, elapsed: number): void {
     const speed = this.baseSpeed * spec.speedMultiplier;
     for (let i = 0; i < spec.count; i += 1) {
       const enemy = this.group.create(
-        playerX,
+        this.lineXNear(playerX),
         -ENEMY_DRAGON_WIDTH,
         ANGRY_DRAGON_TEXTURE_KEY,
       ) as Phaser.Physics.Arcade.Image;

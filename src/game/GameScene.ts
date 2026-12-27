@@ -23,6 +23,7 @@ import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
 import { Shield } from './Shield';
+import { SwipeControls } from './SwipeControls';
 import { isPortrait } from './layout';
 import { isTouchDevice, TouchControls } from './TouchControls';
 import { Tutorial } from './Tutorial';
@@ -176,7 +177,17 @@ export class GameScene extends Phaser.Scene {
         onPause: () => this.togglePause(),
       });
     }
-    this.player = new Player(this, this.wasd, this.cursors, this.touchControls?.state);
+    this.player = new Player(this, this.wasd, this.cursors);
+    // Свайпы работают на всех тач-устройствах: горизонтальный жест смещает
+    // дракона на одну вертикальную линию поля, вертикальный — вверх/вниз.
+    if (isTouchDevice(this)) {
+      new SwipeControls(
+        this,
+        () => this.isGameplayActive(),
+        (direction) => this.player.moveByLines(direction),
+        (up) => this.player.moveVertically(up),
+      );
+    }
     this.createFinishBand();
     this.hud = new Hud(this, {
       onMenuOpen: () => this.handleMenuOpen(),
@@ -737,7 +748,7 @@ export class GameScene extends Phaser.Scene {
     this.applySpeedBoost();
   }
 
-  /** Применяет к дракону множитель скорости, пока ускорение активно. */
+  /** Применяет к дракону ускорение: свайп переносит линии быстрее. */
   private applySpeedBoost(): void {
     this.player.setSpeedMultiplier(
       this.speedBoostLevelsLeft > 0 ? SPEED_BOOST_MULTIPLIER : 1,
@@ -745,7 +756,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Покупка «Ускорение 1,5x» в «Драконьей лавке».
+   * Покупка «Ускорение» в «Драконьей лавке».
    * Возвращает false, если монет не хватает.
    */
   private buySpeedBoost(): boolean {

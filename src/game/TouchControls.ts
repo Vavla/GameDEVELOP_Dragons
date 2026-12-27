@@ -1,13 +1,4 @@
 import Phaser from 'phaser';
-import { isPortrait } from './layout';
-
-/** Состояние экранных кнопок движения (читается игроком каждый кадр). */
-export interface TouchState {
-  left: boolean;
-  right: boolean;
-  up: boolean;
-  down: boolean;
-}
 
 /** Действия экранных кнопок, которые сцена выполняет по нажатию. */
 export interface TouchCallbacks {
@@ -44,25 +35,6 @@ const COLUMN_EDGE_MARGIN = 16;
 const BUTTON_GAP = 12;
 
 /**
- * Радиус кнопок D-pad: такой же, как у кнопок «Огонь»/«Щит», чтобы
- * весь нижний ряд управления выглядел одинаковым.
- */
-const D_PAD_RADIUS = ACTION_RADIUS;
-
-/**
- * Расстояние от центра крестовины до центра каждой кнопки (пикселей).
- * Подобрано так, чтобы соседние по диагонали круги не наезжали друг
- * на друга: D_PAD_RADIUS * √2 ≈ 68, берём с небольшим зазором.
- */
-const D_PAD_STEP = 72;
-
-/** Отступ крестовины от левого и нижнего края экрана (пикселей). */
-const D_PAD_EDGE_MARGIN = 16;
-
-/** Размер шрифта стрелок D-pad (пикселей). */
-const D_PAD_GLYPH_SIZE = 34;
-
-/**
  * Определяет устройство с грубым указателем (палец): на нём показываем
  * экранные кнопки. На десктопе с мышью/клавиатурой — false.
  */
@@ -77,24 +49,20 @@ export function isTouchDevice(scene: Phaser.Scene): boolean {
 }
 
 /**
- * Экранные кнопки для тач-устройств: «Огонь» и «Щит» справа внизу и кнопка
- * паузы в правом нижнем углу. В вертикальном профиле слева внизу добавляется
- * D-pad движения, расставленный как стрелки на клавиатуре. Кнопки «Огонь»
- * и «Щит» видны только пока есть купленное снаряжение (см. setInventory).
+ * Экранные кнопки действий для тач-устройств: «Огонь» и «Щит» справа внизу
+ * и кнопка паузы в правом нижнем углу. Кнопки «Огонь» и «Щит» видны только
+ * пока есть купленное снаряжение (см. setInventory). Движение дракона
+ * выполняют свайпы (SwipeControls), поэтому кнопок направления здесь нет.
  */
 export class TouchControls {
-  /** Состояние кнопок движения: читается Player каждый кадр. */
-  readonly state: TouchState = { left: false, right: false, up: false, down: false };
-
   private readonly fireButton: Phaser.GameObjects.Arc;
   private readonly fireLabel: Phaser.GameObjects.Text;
   private readonly shieldButton: Phaser.GameObjects.Arc;
   private readonly shieldLabel: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, callbacks: TouchCallbacks) {
-    // Несколько указателей нужны, чтобы одновременно удерживать стрелку
-    // движения и нажимать кнопку действия.
-    scene.input.addPointer(3);
+    // Второй указатель нужен, чтобы одновременно свайпить и нажимать кнопку.
+    scene.input.addPointer(1);
 
     const { width, height } = scene.scale;
 
@@ -117,12 +85,6 @@ export class TouchControls {
       pauseY,
       callbacks.onPause,
     );
-
-    // D-pad движения рисуем только в вертикальном профиле: в горизонтальном
-    // окне им не хватает места в нижнем левом углу.
-    if (isPortrait()) {
-      this.createDirectionPad(scene, height);
-    }
   }
 
   /**
@@ -135,47 +97,6 @@ export class TouchControls {
     this.shieldLabel.setVisible(shieldHits > 0);
     this.fireButton.setVisible(fireShots > 0);
     this.fireLabel.setVisible(fireShots > 0);
-  }
-
-  /**
-   * D-pad движения в левом нижнем углу, расположение как у стрелок на
-   * клавиатуре: «вверх» сверху по центру, «влево» и «вправо» по бокам
-   * на средней линии, «вниз» снизу по центру.
-   */
-  private createDirectionPad(scene: Phaser.Scene, height: number): void {
-    const centerX = D_PAD_EDGE_MARGIN + D_PAD_STEP + D_PAD_RADIUS;
-    const centerY = height - D_PAD_EDGE_MARGIN - D_PAD_STEP - D_PAD_RADIUS;
-
-    this.createDirectionButton(scene, centerX, centerY - D_PAD_STEP, '↑', 'up');
-    this.createDirectionButton(scene, centerX - D_PAD_STEP, centerY, '←', 'left');
-    this.createDirectionButton(scene, centerX + D_PAD_STEP, centerY, '→', 'right');
-    this.createDirectionButton(scene, centerX, centerY + D_PAD_STEP, '↓', 'down');
-  }
-
-  /** Кнопка D-pad: удерживание включает направление, отпускание — выключает. */
-  private createDirectionButton(
-    scene: Phaser.Scene,
-    x: number,
-    y: number,
-    glyph: string,
-    direction: keyof TouchState,
-  ): void {
-    const button = this.createCircle(scene, x, y, D_PAD_RADIUS);
-    this.addLabel(scene, x, y, glyph, D_PAD_GLYPH_SIZE);
-
-    const press = (): void => {
-      this.state[direction] = true;
-      button.setAlpha(BUTTON_ALPHA_ACTIVE);
-    };
-    const release = (): void => {
-      this.state[direction] = false;
-      button.setAlpha(BUTTON_ALPHA);
-    };
-
-    button.on('pointerdown', press);
-    button.on('pointerup', release);
-    button.on('pointerupoutside', release);
-    button.on('pointerout', release);
   }
 
   /** Кнопка действия («Огонь»/«Щит»): одиночное нажатие по pointerdown. */
