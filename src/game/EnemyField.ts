@@ -11,6 +11,7 @@ import {
   ENEMY_BREATH_TINT,
   ENEMY_DEPTH,
   ENEMY_DRAGON_WIDTH,
+  fieldBottomY,
   FIRE_TEXTURE_KEY,
   LINE_COUNT,
 } from './constants';
@@ -60,7 +61,7 @@ export class EnemyField implements FireTarget {
     });
 
     // Сначала убираем улетевших вниз, затем дышащие враги делают выдох.
-    destroyWhere(this.group, (enemy) => enemy.y > this.scene.scale.height + enemy.displayHeight);
+    destroyWhere(this.group, (enemy) => enemy.y > fieldBottomY() + enemy.displayHeight);
     this.group.getChildren().forEach((child) => {
       const enemy = child as Phaser.Physics.Arcade.Image;
       if (enemy.getData('breathes') === true) {
@@ -70,7 +71,7 @@ export class EnemyField implements FireTarget {
 
     destroyWhere(
       this.breathGroup,
-      (breath) => breath.y > this.scene.scale.height + breath.displayHeight,
+      (breath) => breath.y > fieldBottomY() + breath.displayHeight,
     );
   }
 

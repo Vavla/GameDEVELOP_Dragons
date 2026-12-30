@@ -52,7 +52,7 @@ export function isTouchDevice(scene: Phaser.Scene): boolean {
  * Экранные кнопки действий для тач-устройств: «Огонь» и «Щит» справа внизу
  * и кнопка паузы в правом нижнем углу. Кнопки «Огонь» и «Щит» видны только
  * пока есть купленное снаряжение (см. setInventory). Движение дракона
- * выполняют свайпы (SwipeControls), поэтому кнопок направления здесь нет.
+ * выполняет джойстик (JoystickControls), поэтому кнопок направления здесь нет.
  */
 export class TouchControls {
   private readonly fireButton: Phaser.GameObjects.Arc;
@@ -61,7 +61,7 @@ export class TouchControls {
   private readonly shieldLabel: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, callbacks: TouchCallbacks) {
-    // Второй указатель нужен, чтобы одновременно свайпить и нажимать кнопку.
+    // Второй указатель нужен, чтобы одновременно держать джойстик и нажимать кнопку.
     scene.input.addPointer(1);
 
     const { width, height } = scene.scale;

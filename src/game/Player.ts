@@ -1,20 +1,11 @@
 import Phaser from 'phaser';
-import {
-  LINE_COUNT,
-  PLAYER_SPEED,
-  PLAYER_TARGET_WIDTH,
-  SPEED_BOOST_MULTIPLIER,
-  START_X,
-  START_Y,
-  SWIPE_MOVE_SPEED,
-  SWIPE_PIXELS_PER_LINE,
-} from './constants';
+import { fieldBottomY, PLAYER_SPEED, PLAYER_TARGET_WIDTH, START_X, START_Y } from './constants';
+import type { JoystickDirection } from './JoystickControls';
 
 /**
- * Дракон игрока. Движение: клавиатура/WASD — свободное; свайпы — после
- * отпускания пальца дракон смещается на столько линий, сколько прошёл
- * палец (пересчёт — SWIPE_PIXELS_PER_LINE; с ускорением перелёт быстрее).
- * Сцена только вызывает update() и moveBySwipe().
+ * Дракон игрока. Движение свободное и непрерывное: клавиатура/WASD и джойстик
+ * двигают дракона в направлении нажатия с скоростью PLAYER_SPEED (с ускорением
+ * из магазина — быстрее). Сцена только вызывает update() и moveByDirection().
  */
 export class Player {
   /** Картинка дракона — используется подсистемой препятствий для проверок столкновений. */
@@ -23,8 +14,6 @@ export class Player {
   private readonly scene: Phaser.Scene;
   private readonly cursors: Phaser.Types.Input.Keyboard.CursorKeys;
   private readonly wasd: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
-  /** Позиция дракона на шкале линий в дробных линиях (0 — левый край). */
-  private linePos = 0;
   /** Множитель скорости: 1 — обычная, больше — после покупки ускорения. */
   private speedMultiplier = 1;
 
@@ -47,16 +36,6 @@ export class Player {
     return this.image.y - this.image.displayHeight / 2;
   }
 
-  /** Ширина одной вертикальной линии поля (пикселей). */
-  private get lineWidth(): number {
-    return this.scene.scale.width / LINE_COUNT;
-  }
-
-  /** X-центры границ соседних линий: от левого края до правого. */
-  private lineCenterX(line: number): number {
-    return this.lineWidth * (line + 0.5);
-  }
-
   update(seconds: number): void {
     let dx = 0;
     let dy = 0;
@@ -70,55 +49,31 @@ export class Player {
       const speed = PLAYER_SPEED * this.speedMultiplier;
       this.image.x += (dx / length) * speed * seconds;
       this.image.y += (dy / length) * speed * seconds;
-      // Клавиатура двигает дракона свободно: позиция на шкале линий
-      // следует за X (дробная — шаг свайпа коря линии).
-      this.linePos = this.clampLinePos(this.image.x / this.lineWidth - 0.5);
     }
 
     this.keepOnScreen();
   }
 
   /**
-   * Смещает дракон по свайпу: пиксели пройденного пальца пересчитываются
-   * в линии (1 линия = SWIPE_PIXELS_PER_LINE пикселей), результат ограничен
-   * краями поля. С ускорением перелёт между позициями быстрее.
+   * Двигает дракона в направлении джойстика: вектор уже нормализован
+   * (длина ≤ 1), скорость — та же, что у клавиатуры. Нулевой вектор —
+   * джойстик в покое, дракон стоит.
    */
-  moveBySwipe(distanceX: number): void {
-    this.moveToLinePos(this.linePos + distanceX / SWIPE_PIXELS_PER_LINE);
-  }
-
-  /** Смещает дракона вверх или вниз на четверть поля (вертикальный свайп). */
-  moveVertically(up: boolean): void {
-    const dy = this.scene.scale.height * 0.25;
-    this.image.y += up ? -dy : dy;
+  moveByDirection(direction: JoystickDirection, seconds: number): void {
+    if (direction.x === 0 && direction.y === 0) {
+      return;
+    }
+    const speed = PLAYER_SPEED * this.speedMultiplier;
+    this.image.x += direction.x * speed * seconds;
+    this.image.y += direction.y * speed * seconds;
     this.keepOnScreen();
-  }
-
-  /** Плавно перемещает дракона к целевой позиции на шкале линий. */
-  private moveToLinePos(linePos: number): void {
-    this.linePos = this.clampLinePos(linePos);
-    const targetX = this.lineCenterX(this.linePos);
-    // Ускорение увеличивает скорость перелёта между позициями.
-    const speed = SWIPE_MOVE_SPEED * this.speedMultiplier;
-    this.scene.tweens.killTweensOf(this.image);
-    this.scene.tweens.add({
-      targets: this.image,
-      x: targetX,
-      duration: (Math.abs(targetX - this.image.x) / speed) * 1000,
-      ease: 'Quad.out',
-      onUpdate: () => this.keepOnScreen(),
-    });
-  }
-
-  private clampLinePos(linePos: number): number {
-    return Phaser.Math.Clamp(linePos, 0, LINE_COUNT - 1);
   }
 
   /** Возвращает дракона на стартовую позицию (новый уровень). */
   resetPosition(): void {
     this.scene.tweens.killTweensOf(this.image);
     this.image.setPosition(START_X, START_Y);
-    this.linePos = this.clampLinePos(START_X / this.lineWidth - 0.5);
+    this.keepOnScreen();
   }
 
   /** Задаёт множитель скорости дракона (усиление из магазина). */
@@ -126,11 +81,12 @@ export class Player {
     this.speedMultiplier = value;
   }
 
+  /** Держит дракона в пределах поля: снизу — граница поля (выше джойстика). */
   private keepOnScreen(): void {
     const halfW = this.image.displayWidth / 2;
     const halfH = this.image.displayHeight / 2;
-    const { width, height } = this.scene.scale;
+    const { width } = this.scene.scale;
     this.image.x = Phaser.Math.Clamp(this.image.x, halfW, width - halfW);
-    this.image.y = Phaser.Math.Clamp(this.image.y, halfH, height - halfH);
+    this.image.y = Phaser.Math.Clamp(this.image.y, halfH, fieldBottomY() - halfH);
   }
 }
