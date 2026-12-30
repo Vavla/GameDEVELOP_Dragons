@@ -3,6 +3,7 @@ import { findOverlapping, MaskCache } from './HitMask';
 import { destroyWhere } from './groupUtils';
 import {
   BASE_OBSTACLES,
+  fieldBottomY,
   GAMEPLAY_DEPTH,
   MAX_OBSTACLES_PER_ROW,
   MAX_PLACEMENT_ATTEMPTS,
@@ -100,9 +101,9 @@ export class ObstacleField implements FireTarget {
     }
   }
 
-  /** Удаляет препятствия, улетевшие за нижний край экрана. */
+  /** Удаляет препятствия, улетевшие за нижнюю границу поля. */
   update(): void {
-    destroyWhere(this.group, (obstacle) => obstacle.y > this.scene.scale.height + OBSTACLE_SIZE);
+    destroyWhere(this.group, (obstacle) => obstacle.y > fieldBottomY() + OBSTACLE_SIZE);
   }
 
   /** Сколько препятствий сейчас на поле (для метрик). */

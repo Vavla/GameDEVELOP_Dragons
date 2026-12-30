@@ -23,9 +23,9 @@ import { Phase, PHASE_2 } from './Phase';
 import { Player } from './Player';
 import { Round } from './Round';
 import { Shield } from './Shield';
-import { SwipeControls } from './SwipeControls';
 import { isPortrait } from './layout';
 import { isTouchDevice, TouchControls } from './TouchControls';
+import { JoystickControls } from './JoystickControls';
 import { Tutorial } from './Tutorial';
 import { getLevelConfig } from './levels';
 import type { LevelConfig } from './levels';
@@ -50,6 +50,7 @@ import {
   LEVEL_DIFFICULTY_START,
   LEVEL_HUBS,
   MESSAGE_DEPTH,
+  MESSAGE_SHIELD_HEIGHT_FRACTION,
   SHIELD_HITS,
   SHIELD_PRICE,
   SHOP_UNLOCK_LEVEL,
@@ -91,6 +92,8 @@ export class GameScene extends Phaser.Scene {
   private hud!: Hud;
   /** Экранные кнопки движения и действий (только на тач-устройствах). */
   private touchControls?: TouchControls;
+  /** Крутящийся джойстик движения внизу экрана (только на тач-устройствах). */
+  private joystick?: JoystickControls;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
   private finishBand!: Phaser.GameObjects.Rectangle;
@@ -178,15 +181,10 @@ export class GameScene extends Phaser.Scene {
       });
     }
     this.player = new Player(this, this.wasd, this.cursors);
-    // Свайпы работают на всех тач-устройствах: горизонтальный жест смещает
-    // дракона на столько линий, сколько прошёл палец; вертикальный — вверх/вниз.
+    // Джойстик внизу экрана по центру (тач-устройства, обе раскладки):
+    // отклонение ручки двигает дракона со скоростью клавиатуры/WASD.
     if (isTouchDevice(this)) {
-      new SwipeControls(
-        this,
-        () => this.isGameplayActive(),
-        (distanceX) => this.player.moveBySwipe(distanceX),
-        (up) => this.player.moveVertically(up),
-      );
+      this.joystick = new JoystickControls(this, () => this.isGameplayActive());
     }
     this.createFinishBand();
     this.hud = new Hud(this, {
@@ -218,6 +216,10 @@ export class GameScene extends Phaser.Scene {
     }
 
     const seconds = delta / 1000;
+    // Отклонение джойстика двигает дракона непрерывно, как клавиатура.
+    if (this.joystick) {
+      this.player.moveByDirection(this.joystick.direction, seconds);
+    }
     this.player.update(seconds);
     this.background.update(seconds);
     this.obstacles.update();
@@ -748,7 +750,7 @@ export class GameScene extends Phaser.Scene {
     this.applySpeedBoost();
   }
 
-  /** Применяет к дракону ускорение: свайп переносит линии быстрее. */
+  /** Применяет к дракону ускорение: дракон движется быстрее. */
   private applySpeedBoost(): void {
     this.player.setSpeedMultiplier(
       this.speedBoostLevelsLeft > 0 ? SPEED_BOOST_MULTIPLIER : 1,
@@ -842,13 +844,19 @@ export class GameScene extends Phaser.Scene {
     // (на узком портрете поле уже, поэтому текст не должен вылезать).
     const scale = width / 960;
 
-    // Щит для сообщений об успехе и провале (размер подобран под текст).
+    // Щит для сообщений об успехе и провале. В вертикали масштаб идёт от
+    // ширины поля; в горизонтальной раскладке картинка берётся по высоте —
+    // около MESSAGE_SHIELD_HEIGHT_FRACTION поля (иначе она выше экрана).
     // Оверлей сообщений рисуется поверх препятствий, врагов и монет.
     this.shieldImage = this.add
       .image(width / 2, height / 2 - 30, 'shield')
-      .setScale(1.2 * scale)
       .setDepth(MESSAGE_DEPTH)
       .setVisible(false);
+    this.shieldImage.setScale(
+      isPortrait()
+        ? 1.2 * scale
+        : (height * MESSAGE_SHIELD_HEIGHT_FRACTION) / this.shieldImage.height,
+    );
 
     // Текст «будто высеченный на дереве»: тёмно-коричневый с светлой тенью снизу.
     this.messageText = this.add

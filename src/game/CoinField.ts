@@ -4,6 +4,7 @@ import {
   COIN_PICKUPS_START_LEVEL,
   COIN_SIZE,
   COIN_TEXTURE_KEY,
+  fieldBottomY,
   GAMEPLAY_DEPTH,
   OBSTACLE_MAX_X,
   OBSTACLE_MIN_X,
@@ -46,9 +47,9 @@ export class CoinField {
     });
   }
 
-  /** Удаляет монеты, улетевшие за нижний край экрана. */
+  /** Удаляет монеты, улетевшие за нижнюю границу поля. */
   update(): void {
-    destroyWhere(this.group, (coin) => coin.y > this.scene.scale.height + COIN_SIZE);
+    destroyWhere(this.group, (coin) => coin.y > fieldBottomY() + COIN_SIZE);
   }
 
   /** Собирает монеты, пересекающиеся с драконом; возвращает их количество. */

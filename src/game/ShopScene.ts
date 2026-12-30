@@ -109,7 +109,7 @@ export class ShopScene extends Phaser.Scene {
       {
         id: 'speed_boost',
         title: 'Ускорение',
-        description: `Свайп переносит дракона на линию поля\nв 1,5 раза быстрее на ${SPEED_BOOST_LEVELS} раунда`,
+        description: `Дракон летит от джойстика и WASD\nв 1,5 раза быстрее на ${SPEED_BOOST_LEVELS} раунда`,
         price: SPEED_BOOST_PRICE,
         unlockLevel: 0,
         onBuy: data.onBuySpeedBoost ?? null,
