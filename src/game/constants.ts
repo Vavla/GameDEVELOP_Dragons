@@ -51,8 +51,13 @@ export const SHOP_UNLOCK_LEVEL = 15;
 /** Целевая ширина дракона на экране (пикселей). */
 export const PLAYER_TARGET_WIDTH = LAYOUT.playerWidth;
 
-/** Минимальный непрерывный пустой отрезок в ряду препятствий (равен ширине дракона). */
-export const MIN_ROW_FREE_WIDTH = PLAYER_TARGET_WIDTH;
+/**
+ * Минимальный непрерывный пустой отрезок в ряду препятствий. В мобильной
+ * версии (портрет) он чуть шире дракона, а на десктопе — ровно по его
+ * ширину: столкновение считается по видимым пикселям, и проход «впритык»
+ * остаётся непроходимым. Множитель задаёт профиль в layout.ts.
+ */
+export const MIN_ROW_FREE_WIDTH = PLAYER_TARGET_WIDTH * LAYOUT.freeGapMultiplier;
 
 
 /** Стартовое количество жизней. */

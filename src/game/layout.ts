@@ -17,6 +17,8 @@ export interface Layout {
 
   /** Целевая ширина дракона игрока (пикселей). */
   playerWidth: number;
+  /** Насколько гарантированный проход шире дракона (1 — ровно по ширину). */
+  freeGapMultiplier: number;
   /** Радиус препятствия. */
   obstacleSize: number;
   /** Диаметр препятствия (для проверки вместимости ряда). */
@@ -103,6 +105,8 @@ function buildLayout(): Layout {
       width: 960,
       height: 640,
       playerWidth: 350,
+      // На десктопе коридор ровно по ширину дракона, как было до правки.
+      freeGapMultiplier: 1,
       obstacleSize,
       obstacleDiameter,
       obstacleMinX: 60,
@@ -142,6 +146,9 @@ function buildLayout(): Layout {
     width: PORTRAIT_WIDTH,
     height,
     playerWidth,
+    // В мобильной версии дракон шире линии поля, поэтому гарантированный
+    // проход делается чуть шире дракона — иначе пройти нельзя.
+    freeGapMultiplier: 1.3,
     obstacleSize,
     obstacleDiameter,
     obstacleMinX: 40,
